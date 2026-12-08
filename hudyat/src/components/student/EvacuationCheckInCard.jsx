@@ -32,6 +32,7 @@ export default function EvacuationCheckInCard({
   note,
   onNoteChange,
   submitting,
+  sosLocked = false,
   confirmSectionRef,
   assistedCheckInPath,
   onSubmit,
@@ -168,12 +169,14 @@ export default function EvacuationCheckInCard({
             type="submit"
             variant="success"
             fullWidth
-            disabled={!verifiedScan || submitting}
+            disabled={!verifiedScan || submitting || sosLocked}
             className="min-h-14 text-base"
           >
-            {submitting
-              ? 'Recording Safe Arrival…'
-              : 'Confirm Safe Arrival at Assembly'}
+            {sosLocked
+              ? 'Check-In Paused (Active SOS Pending)'
+              : submitting
+                ? 'Recording Safe Arrival…'
+                : 'Confirm Safe Arrival at Assembly'}
           </Button>
         </Card>
       </div>

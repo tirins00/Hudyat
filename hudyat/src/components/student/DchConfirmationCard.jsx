@@ -11,6 +11,7 @@ export default function DchConfirmationCard({
   onNoteChange,
   submitting,
   saved,
+  sosLocked = false,
   onConfirm,
 }) {
   return (
@@ -48,15 +49,17 @@ export default function DchConfirmationCard({
       <Button
         variant="primary"
         fullWidth
-        disabled={submitting}
+        disabled={submitting || sosLocked}
         onClick={onConfirm}
         className="min-h-14 text-base"
       >
-        {submitting
-          ? 'Confirming…'
-          : saved
-            ? 'Drop, Cover & Hold Confirmed (Tap to Update)'
-            : 'Confirm Drop, Cover & Hold'}
+        {sosLocked
+          ? 'Confirmation Paused (Active SOS Pending)'
+          : submitting
+            ? 'Confirming…'
+            : saved
+              ? 'Drop, Cover & Hold Confirmed (Tap to Update)'
+              : 'Confirm Drop, Cover & Hold'}
       </Button>
     </Card>
   );

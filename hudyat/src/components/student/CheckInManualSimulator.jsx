@@ -8,6 +8,7 @@ export default function CheckInManualSimulator({
   manualQrInput,
   onManualQrChange,
   onSubmitQr,
+  disabled = false,
   useDemoMode,
   onSimulateQr,
   onResetDemo,
@@ -28,12 +29,13 @@ export default function CheckInManualSimulator({
         <input
           type="text"
           value={manualQrInput}
+          disabled={disabled}
           onChange={(e) => onManualQrChange(e.target.value)}
           placeholder="Paste QR payload (e.g. hudyat://citu-main/assembly-b)"
           aria-label="Manual QR payload"
-          className="flex-1 min-h-12 px-4 rounded-xl border border-slate-300 text-sm font-mono text-slate-950 bg-white focus:border-slate-900 focus:outline-none"
+          className="flex-1 min-h-12 px-4 rounded-xl border border-slate-300 text-sm font-mono text-slate-950 bg-white disabled:bg-slate-100 focus:border-slate-900 focus:outline-none"
         />
-        <Button type="submit" variant="primary">
+        <Button type="submit" variant="primary" disabled={disabled}>
           Submit QR
         </Button>
       </form>
@@ -43,6 +45,7 @@ export default function CheckInManualSimulator({
           <Button
             variant="success"
             size="sm"
+            disabled={disabled}
             onClick={() => void onSimulateQr('hudyat://citu-main/assembly-b')}
           >
             Simulate Valid QR (Assembly Area B)
@@ -50,6 +53,7 @@ export default function CheckInManualSimulator({
           <Button
             variant="success"
             size="sm"
+            disabled={disabled}
             onClick={() => void onSimulateQr('hudyat://citu-main/assembly-a')}
           >
             Simulate Alternate Assembly (Area A)

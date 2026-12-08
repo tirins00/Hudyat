@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Timestamp, doc, setDoc } from 'firebase/firestore';
 import AppShell from '../components/AppShell.jsx';
+import ActiveSosLockBanner from '../components/student/ActiveSosLockBanner.jsx';
 import DchConfirmationCard from '../components/student/DchConfirmationCard.jsx';
 import EvacuationCheckInCard from '../components/student/EvacuationCheckInCard.jsx';
 import StepDrillBanner from '../components/student/StepDrillBanner.jsx';
@@ -25,6 +26,7 @@ import {
   validateAssemblyQrPayload,
   validateManualAssemblyCode,
 } from '../services/QrCodeParser.js';
+import { subscribeStudentActiveSos } from '../services/SosService.js';
 import { VibrationService } from '../services/VibrationService.js';
 import {
   DRILL_PHASES,
@@ -110,6 +112,10 @@ export default function StepScreen({
   const [verifiedScanState, setVerifiedScanState] = useState(null);
   const [scanErrorState, setScanErrorState] = useState(null);
   const [savedState, setSavedState] = useState(null);
+  const [sosLockState, setSosLockState] = useState({
+    key: '',
+    activeSos: null,
+  });
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -124,6 +130,28 @@ export default function StepScreen({
   const drillPhaseKey = drill ? `${drill.id}:${drill.phase}` : '';
   const expectedCampusId = drill?.campusId || campusId || 'cit-u';
   const phase = drill?.phase || null;
+  const studentUid = user?.uid || 'demo-student';
+  const sosWatchKey = drill?.id && studentUid ? `${drill.id}:${studentUid}` : '';
+
+  useEffect(() => {
+    if (!drill?.id || !studentUid || phase === DRILL_PHASES.ENDED) {
+      return undefined;
+    }
+
+    return subscribeStudentActiveSos(
+      drill.id,
+      studentUid,
+      ({ activeSos }) => {
+        setSosLockState({ key: sosWatchKey, activeSos });
+      },
+    );
+  }, [drill?.id, studentUid, phase, sosWatchKey]);
+
+  const activeSos =
+    sosLockState.key === sosWatchKey && phase !== DRILL_PHASES.ENDED
+      ? sosLockState.activeSos
+      : null;
+  const hasPendingSos = Boolean(activeSos);
 
   useEffect(() => {
     let cancelled = false;
@@ -232,6 +260,12 @@ export default function StepScreen({
       setError('No active drill found.');
       return;
     }
+    if (hasPendingSos) {
+      setError(
+        'Active SOS Pending — Safety confirmation is paused until a coordinator or marshal resolves your SOS alert.',
+      );
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -270,6 +304,12 @@ export default function StepScreen({
 
     if (!drill?.id) {
       setError('No active drill found.');
+      return;
+    }
+    if (hasPendingSos) {
+      setError(
+        'Active SOS Pending — Safety confirmation is paused until a coordinator or marshal resolves your SOS alert.',
+      );
       return;
     }
 
@@ -342,6 +382,8 @@ export default function StepScreen({
           phase={phase}
         />
 
+        <ActiveSosLockBanner activeSos={activeSos} />
+
         <ErrorBanner message={error} />
 
         <StepSavedBanner saved={saved} />
@@ -363,6 +405,7 @@ export default function StepScreen({
             onNoteChange={setNote}
             submitting={submitting}
             saved={saved}
+            sosLocked={hasPendingSos}
             onConfirm={handleDchConfirm}
           />
         ) : (
@@ -386,6 +429,7 @@ export default function StepScreen({
             note={note}
             onNoteChange={setNote}
             submitting={submitting}
+            sosLocked={hasPendingSos}
             confirmSectionRef={confirmSectionRef}
             assistedCheckInPath={assistedCheckInPath}
             onSubmit={handleEvacuateSubmit}

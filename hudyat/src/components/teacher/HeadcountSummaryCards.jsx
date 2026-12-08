@@ -8,18 +8,30 @@ import StatCard from '../ui/StatCard.jsx';
 export default function HeadcountSummaryCards({
   totals,
   isDeadlinePassed = false,
+  totalStudentsCount = null,
 }) {
   const unaccountedCount = Number(totals?.unaccounted ?? 0);
   const missingHelper =
     !isDeadlinePassed && unaccountedCount > 0
       ? `${unaccountedCount} unaccounted before deadline`
       : undefined;
+  const showTotalStudents = typeof totalStudentsCount === 'number';
 
   return (
     <section
       aria-label="Headcount summary"
-      className="grid grid-cols-2 lg:grid-cols-4 gap-4"
+      className={`grid grid-cols-2 gap-4 ${
+        showTotalStudents ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
+      }`}
     >
+      {showTotalStudents && (
+        <StatCard
+          label="Total Students"
+          value={totalStudentsCount}
+          helper="Registered campus students"
+        />
+      )}
+
       <StatCard label="Expected" value={totals.expected} />
 
       <StatCard

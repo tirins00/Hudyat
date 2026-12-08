@@ -57,11 +57,20 @@ export default function HeadcountSosAlertList({
         const zoneNode = activeNodesList.find((n) => n.id === zoneId);
         const zoneLabel =
           zoneNode?.label ?? sos.zoneLabel ?? (zoneId || 'Unknown');
-        const timeSent = sos.createdAt.toDate().toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        });
+        const timeSent =
+          sos.createdAt && typeof sos.createdAt.toDate === 'function'
+            ? sos.createdAt.toDate().toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+              })
+            : sos.createdAt instanceof Date
+              ? sos.createdAt.toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit',
+                })
+              : 'Just now';
         const isAcknowledged = sos.status === 'acknowledged';
 
         return (

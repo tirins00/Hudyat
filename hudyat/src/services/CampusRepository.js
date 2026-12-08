@@ -4,11 +4,14 @@ import {
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
+  query,
   serverTimestamp,
   setDoc,
+  where,
 } from 'firebase/firestore';
 import { db } from '../firebase/config.js';
-import { NODE_TYPES } from '../types/models.js';
+import { NODE_TYPES, ROLES } from '../types/models.js';
 import { ALLOWED_NODE_TYPES, formatQrPayload } from './QrCodeParser.js';
 
 const ALLOWED_NODE_TYPES_SET = new Set(ALLOWED_NODE_TYPES);
@@ -643,4 +646,64 @@ export async function loadCampusBundle(campusId) {
     mapEdges,
     floorPlans,
   };
+}
+
+/**
+ * Strict role guard: only Administrators and Coordinators may view campus-wide
+ * total registered student counts. Teachers remain scoped strictly to their
+ * assigned sections and rosters.
+ */
+export function canViewTotalStudents(role) {
+  return role === ROLES.ADMIN || role === ROLES.COORDINATOR;
+}
+
+/**
+ * Counts active registered students (`role === 'student'`, `active !== false`)
+ * belonging to `campusId`.
+ */
+export function countRegisteredStudents(users = [], campusId = '') {
+  if (!Array.isArray(users)) {
+    return 0;
+  }
+  const targetCampus = String(campusId || '').trim().toLowerCase();
+  return users.filter((u) => {
+    if (!u || u.role !== ROLES.STUDENT || u.active === false) {
+      return false;
+    }
+    if (!targetCampus) {
+      return true;
+    }
+    const userCampus = String(u.campusId || '').trim().toLowerCase();
+    return !userCampus || userCampus === targetCampus;
+  }).length;
+}
+
+/**
+ * Subscribes to registered student documents (`users` where `role == 'student'`)
+ * for Admin and Coordinator views and reports the live campus student count.
+ */
+export function subscribeCampusStudentCount(campusId, onCount, onError) {
+  if (!campusId || typeof onCount !== 'function') {
+    return () => {};
+  }
+
+  try {
+    const q = query(
+      collection(db, 'users'),
+      where('role', '==', ROLES.STUDENT),
+    );
+    return onSnapshot(
+      q,
+      (snap) => {
+        const users = snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+        onCount(countRegisteredStudents(users, campusId));
+      },
+      (err) => {
+        onError?.(err);
+      },
+    );
+  } catch (err) {
+    onError?.(err);
+    return () => {};
+  }
 }

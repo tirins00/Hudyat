@@ -8,6 +8,7 @@ export default function SosModalDialog({
   drillId,
   studentUid,
   studentName,
+  zoneOptions,
   useDemoMode,
   onClose,
 }) {
@@ -25,6 +26,7 @@ export default function SosModalDialog({
           drillId={drillId}
           studentUid={studentUid}
           studentName={studentName}
+          zoneOptions={zoneOptions}
           useDemoMode={useDemoMode}
           onClose={onClose}
         />

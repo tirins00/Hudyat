@@ -9,6 +9,7 @@ export default function CheckInCameraCard({
   readerElementId,
   isScanning,
   cameraError,
+  disabled = false,
   onStartCamera,
   onStopCamera,
 }) {
@@ -28,8 +29,12 @@ export default function CheckInCameraCard({
 
       <div className="flex flex-col sm:flex-row flex-wrap gap-3">
         {!isScanning ? (
-          <Button variant="primary" onClick={() => void onStartCamera()}>
-            Start Camera Scan
+          <Button
+            variant="primary"
+            disabled={disabled}
+            onClick={() => void onStartCamera()}
+          >
+            {disabled ? 'Check-In Paused (Active SOS)' : 'Start Camera Scan'}
           </Button>
         ) : (
           <Button variant="danger" onClick={() => void onStopCamera()}>

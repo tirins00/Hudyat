@@ -22,6 +22,10 @@ import { createInitialDemoData } from '../data/headcountDemoData.js';
 import { usePreferences } from '../context/preferencesStore.js';
 import { getHeadcountFirestore } from '../firebase/headcountClient.js';
 import { useHudyatSession } from '../routes/useHudyatSession.js';
+import {
+  canViewTotalStudents,
+  countRegisteredStudents,
+} from '../services/CampusRepository.js';
 import { DrillService } from '../services/DrillService.js';
 import {
   HEADCOUNT_SCOPES,
@@ -605,6 +609,15 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
   };
 
   const activeUsersList = useDemoMode ? demoData.users : liveUsers;
+  const showTotalStudents =
+    !isTeacherRole && canViewTotalStudents(authUser?.role);
+  const totalStudentsCount = useMemo(
+    () =>
+      showTotalStudents
+        ? countRegisteredStudents(activeUsersList, userCampusId)
+        : null,
+    [showTotalStudents, activeUsersList, userCampusId],
+  );
   const activeNodesList = useDemoMode ? demoData.mapNodes : liveNodes;
   const activeResponsesList = useDemoMode ? demoData.responses : liveResponses;
   const incomingSosAlerts = useMemo(
@@ -770,6 +783,7 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
             <HeadcountSummaryCards
               totals={totals}
               isDeadlinePassed={isDeadlinePassed}
+              totalStudentsCount={totalStudentsCount}
             />
 
             <HeadcountGroupTable
