@@ -1,11 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import AppShell from '../components/AppShell.jsx';
 import ImportTypeTabs from '../components/coordinator/ImportTypeTabs.jsx';
 import RosterCsvPanel from '../components/coordinator/RosterCsvPanel.jsx';
 import ScheduleCsvPanel from '../components/coordinator/ScheduleCsvPanel.jsx';
 import ErrorBanner from '../components/ui/ErrorBanner.jsx';
 import PageStack from '../components/ui/PageStack.jsx';
+import StatCard from '../components/ui/StatCard.jsx';
 import { useAuth } from '../routes/authContext.js';
+import {
+  canViewTotalStudents,
+  subscribeCampusStudentCount,
+} from '../services/CampusRepository.js';
 import {
   importRosterToFirestore,
   importSchedulesToFirestore,
@@ -37,6 +42,25 @@ function RosterImportPage() {
   const [scheduleImportError, setScheduleImportError] = useState('');
 
   const campusId = user?.campusId || '';
+  const showTotalStudents = canViewTotalStudents(user?.role);
+  const [studentCountState, setStudentCountState] = useState({
+    campusId: '',
+    count: null,
+  });
+
+  useEffect(() => {
+    if (!showTotalStudents || !campusId) {
+      return undefined;
+    }
+    return subscribeCampusStudentCount(campusId, (count) => {
+      setStudentCountState({ campusId, count });
+    });
+  }, [showTotalStudents, campusId]);
+
+  const totalStudentsCount =
+    showTotalStudents && studentCountState.campusId === campusId
+      ? studentCountState.count
+      : null;
 
   async function handleRosterFileChange(event) {
     const file = event.target.files?.[0];
@@ -156,11 +180,23 @@ function RosterImportPage() {
           <ErrorBanner message="No campus is assigned to your account. Contact your administrator before importing CSV files." />
         )}
 
-        <ImportTypeTabs
-          activeTab={activeTab}
-          onSelectTab={setActiveTab}
-          tabs={TABS}
-        />
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <ImportTypeTabs
+            activeTab={activeTab}
+            onSelectTab={setActiveTab}
+            tabs={TABS}
+          />
+
+          {showTotalStudents && campusId && (
+            <div className="sm:min-w-52">
+              <StatCard
+                label="Total Students"
+                value={totalStudentsCount ?? '—'}
+                helper="Registered in Firestore"
+              />
+            </div>
+          )}
+        </div>
 
         {activeTab === TABS.ROSTER && (
           <RosterCsvPanel

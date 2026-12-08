@@ -34,6 +34,7 @@ vi.mock('firebase/firestore', async (importOriginal) => {
   };
 });
 
+import DrillMetricsSummary from '../src/components/coordinator/DrillMetricsSummary.jsx';
 import HeadcountGroupTable from '../src/components/teacher/HeadcountGroupTable.jsx';
 import HeadcountMissingTable from '../src/components/teacher/HeadcountMissingTable.jsx';
 import HeadcountRosterTable from '../src/components/teacher/HeadcountRosterTable.jsx';
@@ -41,7 +42,12 @@ import HeadcountSosAlertList from '../src/components/teacher/HeadcountSosAlertLi
 import HeadcountSummaryCards from '../src/components/teacher/HeadcountSummaryCards.jsx';
 import { PreferencesContext } from '../src/context/preferencesStore.js';
 import HeadcountBoard from '../src/pages/HeadcountBoard.jsx';
+import RosterImportPage from '../src/pages/RosterImportPage.jsx';
 import { AuthContext } from '../src/routes/authContext.js';
+import {
+  canViewTotalStudents,
+  countRegisteredStudents,
+} from '../src/services/CampusRepository.js';
 import {
   createDrillService,
   createFirestoreDrillStore,
@@ -59,6 +65,13 @@ import {
   subscribeActiveHeadcountDrill,
 } from '../src/services/HeadcountService.js';
 import { DRILL_PHASES, ROLES } from '../src/types/models.js';
+import {
+  SOS_PRESETS,
+  acknowledgeSos,
+  createMemorySosStore,
+  resolveSos,
+  sendSos,
+} from '../src/services/SosService.js';
 
 describe('HeadcountBoard active drill auto-selection', () => {
   beforeEach(() => {
@@ -841,5 +854,277 @@ describe('Role-focused Headcount Board & table pagination', () => {
     expect(sosPage1).toContain('Emergency Alert 15');
     expect(sosPage1).not.toContain('Emergency Alert 16');
     expect(sosPage1).toContain('Showing 1–15 of 18 SOS alerts');
+  });
+
+  it('displays live SOS alerts during both DCH (no deadlineAt) and EVACUATE phases and supports Acknowledge/Resolve cleanly', async () => {
+    const drillId = 'drill-1796749394074';
+    const store = createMemorySosStore();
+    const t0 = Timestamp.fromMillis(1_796_749_400_000);
+
+    // Student sends SOS during Phase 1 (DCH) before any evacuation deadlineAt exists
+    await sendSos(
+      {
+        drillId,
+        uid: 'stu-dch-1',
+        nodeId: 'NGE-301',
+        zoneLabel: 'NGE 301',
+        message: SOS_PRESETS[1].label,
+        note: 'Door jammed during shaking',
+      },
+      { store, now: () => t0, generateId: () => 'sos-dch-1' },
+    );
+
+    const dchDrill = {
+      id: drillId,
+      campusId: 'cit-u',
+      title: 'Live Campus Drill',
+      phase: DRILL_PHASES.DCH,
+      deadlineAt: null,
+    };
+    const expectedEntries = [
+      {
+        id: 'stu-dch-1',
+        studentUid: 'stu-dch-1',
+        sectionId: 'sec-1',
+        group: 'CS-3A',
+      },
+    ];
+    const users = [
+      { uid: 'stu-dch-1', displayName: 'Carlo Reyes', role: ROLES.STUDENT },
+    ];
+    const dchAlerts = store.getAll(drillId);
+
+    // During DCH (no deadlineAt), HeadcountService flags student as SOS and HeadcountSosAlertList renders alert + Acknowledge/Resolve
+    const dchService = new HeadcountService({
+      drill: dchDrill,
+      expectedEntries,
+      checkIns: [],
+      responses: [],
+      alerts: [],
+      users,
+      sections: [{ id: 'sec-1', code: 'CS-3A', teacherUid: 't-1' }],
+      mapNodes: [{ id: 'NGE-301', label: 'NGE 301' }],
+    });
+    expect(dchService.roster(t0.toDate(), { sosAlerts: dchAlerts })[0].status).toBe(
+      ROSTER_STATUSES.SOS,
+    );
+
+    const dchHtml = renderToStaticMarkup(
+      createElement(HeadcountSosAlertList, {
+        incomingSosAlerts: dchAlerts.filter((a) => a.status !== 'resolved'),
+        resolvedSosCount: 0,
+        activeUsersList: users,
+        activeNodesList: [{ id: 'NGE-301', label: 'NGE 301' }],
+        activeResponsesList: [],
+        onAcknowledgeSos: () => {},
+        onResolveSos: () => {},
+      }),
+    );
+    expect(dchHtml).toContain('Carlo Reyes');
+    expect(dchHtml).toContain('Trapped / Cannot exit');
+    expect(dchHtml).toContain('Door jammed during shaking');
+    expect(dchHtml).toContain('NGE 301');
+    expect(dchHtml).toContain('Acknowledge');
+    expect(dchHtml).toContain('Resolve');
+
+    // Coordinator acknowledges during EVACUATE phase (before deadline) -> updates status cleanly
+    await acknowledgeSos(drillId, 'sos-dch-1', 'coord-1', { store });
+    const evacDrill = {
+      ...dchDrill,
+      phase: DRILL_PHASES.EVACUATE,
+      deadlineAt: Timestamp.fromMillis(1_796_749_900_000),
+    };
+    const ackedAlerts = store.getAll(drillId);
+    const evacService = new HeadcountService({
+      drill: evacDrill,
+      expectedEntries,
+      checkIns: [],
+      responses: [],
+      alerts: [],
+      users,
+      sections: [{ id: 'sec-1', code: 'CS-3A', teacherUid: 't-1' }],
+      mapNodes: [{ id: 'NGE-301', label: 'NGE 301' }],
+    });
+    expect(
+      evacService.roster(t0.toDate(), { sosAlerts: ackedAlerts })[0].status,
+    ).toBe(ROSTER_STATUSES.SOS);
+
+    const evacHtml = renderToStaticMarkup(
+      createElement(HeadcountSosAlertList, {
+        incomingSosAlerts: ackedAlerts.filter((a) => a.status !== 'resolved'),
+        resolvedSosCount: 0,
+        activeUsersList: users,
+        activeNodesList: [{ id: 'NGE-301', label: 'NGE 301' }],
+        activeResponsesList: [],
+        onAcknowledgeSos: () => {},
+        onResolveSos: () => {},
+      }),
+    );
+    expect(evacHtml).toContain('Acknowledged');
+    expect(evacHtml).toContain('Resolve');
+    expect(evacHtml).not.toContain('>Acknowledge<');
+
+    // Resolving clears active incoming alert and shows resolved summary
+    await resolveSos(drillId, 'sos-dch-1', 'coord-1', { store });
+    const resolvedAlerts = store.getAll(drillId);
+    const resolvedHtml = renderToStaticMarkup(
+      createElement(HeadcountSosAlertList, {
+        incomingSosAlerts: resolvedAlerts.filter((a) => a.status !== 'resolved'),
+        resolvedSosCount: resolvedAlerts.filter((a) => a.status === 'resolved').length,
+        activeUsersList: users,
+        activeNodesList: [],
+        activeResponsesList: [],
+        onAcknowledgeSos: () => {},
+        onResolveSos: () => {},
+      }),
+    );
+    expect(resolvedHtml).toContain('All SOS alerts resolved (1 resolved).');
+
+    // Defensive check: pending/null createdAt never crashes rendering
+    const pendingTsHtml = renderToStaticMarkup(
+      createElement(HeadcountSosAlertList, {
+        incomingSosAlerts: [
+          {
+            id: 'sos-pending-ts',
+            uid: 'stu-dch-1',
+            status: 'active',
+            message: 'Need assistance',
+            zoneLabel: 'NGE 301',
+            createdAt: null,
+          },
+        ],
+        resolvedSosCount: 0,
+        activeUsersList: users,
+        activeNodesList: [],
+        activeResponsesList: [],
+        onAcknowledgeSos: () => {},
+        onResolveSos: () => {},
+      }),
+    );
+    expect(pendingTsHtml).toContain('Just now');
+  });
+
+  it('displays Total Students metric on Admin/Coordinator views and strictly omits it on Teacher Headcount Board', () => {
+    expect(canViewTotalStudents(ROLES.ADMIN)).toBe(true);
+    expect(canViewTotalStudents(ROLES.COORDINATOR)).toBe(true);
+    expect(canViewTotalStudents(ROLES.TEACHER)).toBe(false);
+    expect(canViewTotalStudents(ROLES.STUDENT)).toBe(false);
+
+    const sampleUsers = [
+      { uid: 's1', role: ROLES.STUDENT, campusId: 'cit-u', active: true },
+      { uid: 's2', role: ROLES.STUDENT, campusId: 'cit-u', active: true },
+      { uid: 's3', role: ROLES.STUDENT, campusId: 'cit-u', active: false },
+      { uid: 's4', role: ROLES.STUDENT, campusId: 'other-campus', active: true },
+      { uid: 't1', role: ROLES.TEACHER, campusId: 'cit-u', active: true },
+      { uid: 'c1', role: ROLES.COORDINATOR, campusId: 'cit-u', active: true },
+    ];
+    expect(countRegisteredStudents(sampleUsers, 'cit-u')).toBe(2);
+
+    const prefValue = {
+      sidebarCollapsed: false,
+      showDemoControls: false,
+      toggleSidebarCollapsed: () => {},
+      setSidebarCollapsed: () => {},
+      setShowDemoControls: () => {},
+    };
+
+    // 1. Coordinator HeadcountBoard renders Total Students metric
+    const coordUser = {
+      uid: 'coord-1',
+      role: ROLES.COORDINATOR,
+      campusId: 'cit-u',
+      email: 'coord@cit.edu',
+    };
+    mockUseHudyatSession.mockReturnValue({
+      authUser: coordUser,
+      activeDrillId: null,
+      firebaseReady: false,
+    });
+    const coordHtml = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ['/coordinator/headcount'] },
+        createElement(
+          PreferencesContext.Provider,
+          { value: prefValue },
+          createElement(
+            AuthContext.Provider,
+            { value: { user: coordUser, loading: false, logout: async () => {} } },
+            createElement(HeadcountBoard),
+          ),
+        ),
+      ),
+    );
+    expect(coordHtml).toContain('Total Students');
+    expect(coordHtml).toContain('Registered campus students');
+
+    // 2. Teacher HeadcountBoard MUST NOT render campus-wide Total Students
+    const teacherUser = {
+      uid: 'teacher-1',
+      role: ROLES.TEACHER,
+      campusId: 'cit-u',
+      email: 'teacher@cit.edu',
+    };
+    mockUseHudyatSession.mockReturnValue({
+      authUser: teacherUser,
+      activeDrillId: null,
+      firebaseReady: false,
+    });
+    const teacherHtml = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ['/teacher/headcount'] },
+        createElement(
+          PreferencesContext.Provider,
+          { value: prefValue },
+          createElement(
+            AuthContext.Provider,
+            { value: { user: teacherUser, loading: false, logout: async () => {} } },
+            createElement(HeadcountBoard),
+          ),
+        ),
+      ),
+    );
+    expect(teacherHtml).not.toContain('Total Students');
+    expect(teacherHtml).not.toContain('Registered campus students');
+
+    // 3. DrillMetricsSummary displays Total Students alongside Expected & Responses
+    const drillMetricsHtml = renderToStaticMarkup(
+      createElement(DrillMetricsSummary, {
+        totalStudentsCount: 420,
+        expectedCount: 380,
+        countedResponses: [{ uid: 's1', displayName: 'Student 1', status: 'dch_ack' }],
+        requiresQrVerification: false,
+      }),
+    );
+    expect(drillMetricsHtml).toContain('Total Students');
+    expect(drillMetricsHtml).toContain('420');
+    expect(drillMetricsHtml).toContain('Expected');
+    expect(drillMetricsHtml).toContain('380');
+
+    // 4. RosterImportPage renders Total Students card for Admin/Coordinator
+    const adminUser = {
+      uid: 'admin-1',
+      role: ROLES.ADMIN,
+      campusId: 'cit-u',
+      email: 'admin@cit.edu',
+    };
+    const rosterHtml = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ['/admin/roster-import'] },
+        createElement(
+          PreferencesContext.Provider,
+          { value: prefValue },
+          createElement(
+            AuthContext.Provider,
+            { value: { user: adminUser, loading: false, logout: async () => {} } },
+            createElement(RosterImportPage),
+          ),
+        ),
+      ),
+    );
+    expect(rosterHtml).toContain('Total Students');
+    expect(rosterHtml).toContain('Registered in Firestore');
   });
 });

@@ -9,6 +9,89 @@ import {
   where,
 } from 'firebase/firestore';
 import { getHeadcountFirestore } from '../firebase/headcountClient.js';
+import { NODE_TYPES } from '../types/models.js';
+
+export const SOS_FALLBACK_ZONES = Object.freeze([
+  { nodeId: 'restroom', label: 'Restroom' },
+  { nodeId: 'canteen', label: 'Canteen' },
+  { nodeId: 'library', label: 'Library' },
+  { nodeId: 'other', label: 'Hallway / Other' },
+]);
+
+const SOS_ZONE_TYPE_ORDER = Object.freeze({
+  [NODE_TYPES.ROOM]: 0,
+  [NODE_TYPES.CORRIDOR]: 1,
+  [NODE_TYPES.STAIR]: 2,
+  [NODE_TYPES.EXIT]: 3,
+  [NODE_TYPES.COMMON]: 4,
+});
+
+/**
+ * Builds the SOS "Current / Last known zone" dropdown options dynamically from
+ * campus `mapNodes` (excluding assembly areas and lifts, formatted with
+ * building and floor labels like `NGE 301 (NGE · F3)`), with general fallback
+ * zones appended at the bottom and deduplicated.
+ */
+export function buildSosZoneOptions(mapNodes = []) {
+  const mapped = [];
+  const seenIds = new Set();
+  const seenBaseLabels = new Set();
+
+  if (Array.isArray(mapNodes)) {
+    const eligible = mapNodes
+      .filter(
+        (node) =>
+          node?.id &&
+          node.type !== NODE_TYPES.ASSEMBLY &&
+          node.type !== NODE_TYPES.LIFT,
+      )
+      .sort((a, b) => {
+        const typeDiff =
+          (SOS_ZONE_TYPE_ORDER[a.type] ?? 99) -
+          (SOS_ZONE_TYPE_ORDER[b.type] ?? 99);
+        if (typeDiff !== 0) return typeDiff;
+
+        const bldgA = String(a.buildingId || '').trim().toUpperCase();
+        const bldgB = String(b.buildingId || '').trim().toUpperCase();
+        const bldgDiff = bldgA.localeCompare(bldgB);
+        if (bldgDiff !== 0) return bldgDiff;
+
+        const floorDiff = Number(a.floor ?? 0) - Number(b.floor ?? 0);
+        if (floorDiff !== 0) return floorDiff;
+
+        return String(a.label || a.id).localeCompare(String(b.label || b.id));
+      });
+
+    for (const node of eligible) {
+      const nodeId = String(node.id).trim();
+      if (!nodeId || seenIds.has(nodeId.toLowerCase())) {
+        continue;
+      }
+      const baseLabel = String(node.label || nodeId).trim();
+      const bldg = String(node.buildingId || '').trim().toUpperCase();
+      const floorNum = Number(node.floor);
+      const floorTag = Number.isFinite(floorNum) ? `F${floorNum}` : '';
+      const meta = [bldg, floorTag].filter(Boolean).join(' · ');
+      const label = meta ? `${baseLabel} (${meta})` : baseLabel;
+
+      seenIds.add(nodeId.toLowerCase());
+      seenBaseLabels.add(baseLabel.toLowerCase());
+      mapped.push({ nodeId, label });
+    }
+  }
+
+  for (const fallback of SOS_FALLBACK_ZONES) {
+    if (
+      seenIds.has(fallback.nodeId.toLowerCase()) ||
+      seenBaseLabels.has(fallback.label.toLowerCase())
+    ) {
+      continue;
+    }
+    mapped.push(fallback);
+  }
+
+  return mapped;
+}
 
 export const SOS_PRESETS = Object.freeze([
   {
@@ -35,6 +118,7 @@ export const SOS_PRESETS = Object.freeze([
 
 const STATUS_PRIORITY = Object.freeze({
   active: 0,
+  open: 0,
   acknowledged: 1,
   resolved: 2,
 });
@@ -45,15 +129,42 @@ function timestampMillis(ts) {
 }
 
 /**
- * Orders SOS alerts so `active` alerts appear first, followed by `acknowledged`,
- * then `resolved` (and newest first within the same status).
+ * Orders SOS alerts so `active`/`open` alerts appear first, followed by
+ * `acknowledged`, then `resolved` (and newest first within the same status).
  */
 export function sortSosAlerts(alerts) {
   return [...alerts].sort((a, b) => {
-    const statusDiff = STATUS_PRIORITY[a.status] - STATUS_PRIORITY[b.status];
+    const rankA = STATUS_PRIORITY[a?.status] ?? 0;
+    const rankB = STATUS_PRIORITY[b?.status] ?? 0;
+    const statusDiff = rankA - rankB;
     if (statusDiff !== 0) return statusDiff;
-    return timestampMillis(b.createdAt) - timestampMillis(a.createdAt);
+    return timestampMillis(b?.createdAt) - timestampMillis(a?.createdAt);
   });
+}
+
+/**
+ * Returns the highest-priority unresolved SOS alert (`status !== 'resolved'`,
+ * e.g., `active`, `open`, or `acknowledged`), or `null` if all are resolved.
+ */
+export function findUnresolvedSos(sosList = []) {
+  if (!Array.isArray(sosList) || sosList.length === 0) {
+    return null;
+  }
+  const unresolved = sosList.filter(
+    (sos) => sos && String(sos.status || '').toLowerCase() !== 'resolved',
+  );
+  if (unresolved.length === 0) {
+    return null;
+  }
+  return sortSosAlerts(unresolved)[0] ?? null;
+}
+
+/**
+ * Pure helper returning `true` when any SOS alert in `sosList` is still
+ * unresolved (`status !== 'resolved'`).
+ */
+export function hasUnresolvedSos(sosList = []) {
+  return Boolean(findUnresolvedSos(sosList));
 }
 
 /**
@@ -231,6 +342,79 @@ function createSosId() {
 }
 
 /**
+ * Resolves the effective drill ID for student SOS submission.
+ * Priority in live mode:
+ * 1. Explicit `?drillId=` query parameter (or manual override when demo controls enabled)
+ * 2. Live active drill discovered from `DrillService.subscribeToDrills`
+ * 3. `campuses/{campusId}.activeDrillId` fallback if populated
+ * Never falls back to a hardcoded `'active-drill'` string.
+ */
+export function resolveSosDrillSelection({
+  queryDrillId = '',
+  manualDrillId = '',
+  activeDrill = null,
+  campusActiveDrillId = null,
+  useDemoMode = false,
+  demoDrillId = 'demo-drill-2026-12-03',
+} = {}) {
+  const trimmedManual =
+    typeof manualDrillId === 'string' ? manualDrillId.trim() : '';
+
+  if (useDemoMode) {
+    return {
+      effectiveDrillId:
+        trimmedManual || String(demoDrillId || 'demo-drill-2026-12-03').trim(),
+      source: 'demo',
+      hasActiveDrill: true,
+    };
+  }
+
+  if (trimmedManual) {
+    return {
+      effectiveDrillId: trimmedManual,
+      source: 'manual',
+      hasActiveDrill: true,
+    };
+  }
+
+  const trimmedQuery =
+    typeof queryDrillId === 'string' ? queryDrillId.trim() : '';
+  if (trimmedQuery) {
+    return {
+      effectiveDrillId: trimmedQuery,
+      source: 'query',
+      hasActiveDrill: true,
+    };
+  }
+
+  const discoveredId =
+    typeof activeDrill?.id === 'string' ? activeDrill.id.trim() : '';
+  if (discoveredId) {
+    return {
+      effectiveDrillId: discoveredId,
+      source: 'active-drill',
+      hasActiveDrill: true,
+    };
+  }
+
+  const fallbackCampusId =
+    typeof campusActiveDrillId === 'string' ? campusActiveDrillId.trim() : '';
+  if (fallbackCampusId) {
+    return {
+      effectiveDrillId: fallbackCampusId,
+      source: 'campus-doc',
+      hasActiveDrill: true,
+    };
+  }
+
+  return {
+    effectiveDrillId: '',
+    source: 'none',
+    hasActiveDrill: false,
+  };
+}
+
+/**
  * Sends a student SOS alert with a required preset or custom message and indoor zone ID.
  */
 export async function sendSos(input, options) {
@@ -351,4 +535,41 @@ export function subscribeToSosAlerts(drillId, callback, options) {
     activeUnsub?.();
     fallbackUnsub?.();
   };
+}
+
+/**
+ * Subscribes to `drills/{drillId}/sos` for a single student and reports
+ * real-time unresolved SOS state (`{ hasUnresolved, activeSos, alerts }`).
+ * Automatically lifts when a coordinator or marshal resolves the SOS.
+ */
+export function subscribeStudentActiveSos(
+  drillId,
+  studentUid,
+  callback,
+  options = {},
+) {
+  const normalizedDrillId = String(drillId || '').trim();
+  const normalizedUid = String(studentUid || '').trim();
+
+  if (!normalizedDrillId || !normalizedUid || typeof callback !== 'function') {
+    callback?.({ hasUnresolved: false, activeSos: null, alerts: [] });
+    return () => {};
+  }
+
+  return subscribeToSosAlerts(
+    normalizedDrillId,
+    (alerts) => {
+      const list = Array.isArray(alerts) ? alerts : [];
+      const activeSos = findUnresolvedSos(list);
+      callback({
+        hasUnresolved: Boolean(activeSos),
+        activeSos,
+        alerts: list,
+      });
+    },
+    {
+      ...options,
+      uid: normalizedUid,
+    },
+  );
 }

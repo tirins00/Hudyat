@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { collection, doc, onSnapshot, query } from 'firebase/firestore';
 import AppShell from '../components/AppShell.jsx';
+import ActiveSosLockBanner from '../components/student/ActiveSosLockBanner.jsx';
 import CheckInArrivalBanner from '../components/student/CheckInArrivalBanner.jsx';
 import CheckInCameraCard from '../components/student/CheckInCameraCard.jsx';
 import CheckInHeaderActions from '../components/student/CheckInHeaderActions.jsx';
@@ -25,7 +26,14 @@ import {
   createFirestoreCheckInStore,
   createMemoryCheckInStore,
 } from '../services/CheckInService.js';
+import { DrillService } from '../services/DrillService.js';
+import { subscribeActiveHeadcountDrill } from '../services/HeadcountService.js';
 import { QrCodeParser } from '../services/QrCodeParser.js';
+import {
+  buildSosZoneOptions,
+  resolveSosDrillSelection,
+  subscribeStudentActiveSos,
+} from '../services/SosService.js';
 
 const QR_READER_ELEMENT_ID = 'hudyat-assembly-qr-reader';
 
@@ -56,9 +64,42 @@ export function CheckInScreen() {
   const [manualCampusId, setManualCampusId] = useState('');
   const [manualStudentUid, setManualStudentUid] = useState('');
 
-  const drillId = manualDrillId.trim() || campusActiveDrillId || 'active-drill';
   const campusId =
     manualCampusId.trim() || authUser?.campusId || DEMO_CHECKIN_CAMPUS_ID;
+  const [autoActiveState, setAutoActiveState] = useState({
+    campusId: '',
+    drill: null,
+  });
+
+  useEffect(() => {
+    if (useDemoMode) return;
+    return subscribeActiveHeadcountDrill({
+      campusId,
+      drillService: DrillService,
+      onActiveDrill: (drill) => {
+        setAutoActiveState({ campusId, drill });
+      },
+    });
+  }, [useDemoMode, campusId]);
+
+  const autoActiveDrill =
+    !useDemoMode && autoActiveState.campusId === campusId
+      ? autoActiveState.drill
+      : null;
+
+  const { effectiveDrillId: resolvedLiveDrillId } = useMemo(
+    () =>
+      resolveSosDrillSelection({
+        manualDrillId,
+        activeDrill: autoActiveDrill,
+        campusActiveDrillId,
+        useDemoMode,
+        demoDrillId: DEMO_CHECKIN_DRILL_ID,
+      }),
+    [manualDrillId, autoActiveDrill, campusActiveDrillId, useDemoMode],
+  );
+
+  const drillId = resolvedLiveDrillId;
   const studentUid =
     manualStudentUid.trim() || authUser?.uid || DEMO_CHECKIN_STUDENT_UID;
   const studentDisplayName =
@@ -85,6 +126,10 @@ export function CheckInScreen() {
   const [duplicateNotice, setDuplicateNotice] = useState(null);
   const [manualQrInput, setManualQrInput] = useState('');
   const [isSosOpen, setIsSosOpen] = useState(false);
+  const [sosLockState, setSosLockState] = useState({
+    key: '',
+    activeSos: null,
+  });
 
   useEffect(() => {
     if (useDemoMode) return;
@@ -104,30 +149,63 @@ export function CheckInScreen() {
       (err) => setScanError(err.message),
     );
 
-    const unsubCheckIn = onSnapshot(
-      doc(db, 'drills', drillId, 'checkIns', studentUid),
-      (snap) => {
-        if (snap.exists()) {
-          setLiveCheckIn({
-            ...snap.data(),
-            studentUid: snap.id,
-          });
-        } else {
-          setLiveCheckIn(null);
-        }
-      },
-      (err) => setScanError(err.message),
-    );
+    let unsubCheckIn = null;
+    if (drillId) {
+      unsubCheckIn = onSnapshot(
+        doc(db, 'drills', drillId, 'checkIns', studentUid),
+        (snap) => {
+          if (snap.exists()) {
+            setLiveCheckIn({
+              ...snap.data(),
+              studentUid: snap.id,
+            });
+          } else {
+            setLiveCheckIn(null);
+          }
+        },
+        (err) => setScanError(err.message),
+      );
+    }
 
     return () => {
       unsubNodes();
-      unsubCheckIn();
+      unsubCheckIn?.();
     };
   }, [useDemoMode, campusId, drillId, studentUid]);
 
   const activeCampusId = useDemoMode ? DEMO_CHECKIN_CAMPUS_ID : campusId;
   const activeDrillId = useDemoMode ? DEMO_CHECKIN_DRILL_ID : drillId;
-  const activeNodes = useDemoMode ? DEMO_CHECKIN_MAP_NODES : liveNodes;
+  const sosWatchKey =
+    activeDrillId && studentUid
+      ? `${useDemoMode ? 'demo' : 'live'}:${activeDrillId}:${studentUid}`
+      : '';
+
+  useEffect(() => {
+    if (!activeDrillId || !studentUid) {
+      return undefined;
+    }
+
+    return subscribeStudentActiveSos(
+      activeDrillId,
+      studentUid,
+      ({ activeSos }) => {
+        setSosLockState({ key: sosWatchKey, activeSos });
+      },
+      { useDemoMode },
+    );
+  }, [activeDrillId, studentUid, useDemoMode, sosWatchKey]);
+
+  const activeSos =
+    sosLockState.key === sosWatchKey ? sosLockState.activeSos : null;
+  const hasPendingSos = Boolean(activeSos);
+  const activeNodes = useMemo(
+    () => (useDemoMode ? DEMO_CHECKIN_MAP_NODES : liveNodes),
+    [useDemoMode, liveNodes],
+  );
+  const sosZoneOptions = useMemo(
+    () => buildSosZoneOptions(activeNodes),
+    [activeNodes],
+  );
   const activeCheckIn = useDemoMode
     ? demoCheckIns.find((c) => c.studentUid === studentUid) ?? null
     : liveCheckIn;
@@ -187,6 +265,12 @@ export function CheckInScreen() {
     async (decodedText) => {
       setScanError(null);
       setDuplicateNotice(null);
+      if (hasPendingSos) {
+        setScanError(
+          'Active SOS Pending — Safety confirmation is paused until a coordinator or marshal resolves your SOS alert.',
+        );
+        return;
+      }
       try {
         await checkInService.checkInQr(decodedText, studentUid);
         if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
@@ -198,7 +282,7 @@ export function CheckInScreen() {
         );
       }
     },
-    [checkInService, studentUid],
+    [checkInService, studentUid, hasPendingSos],
   );
 
   const startCamera = async () => {
@@ -275,6 +359,7 @@ export function CheckInScreen() {
           drillId={activeDrillId}
           studentUid={studentUid}
           studentName={studentDisplayName}
+          zoneOptions={sosZoneOptions}
           useDemoMode={useDemoMode}
           onClose={() => setIsSosOpen(false)}
         />
@@ -285,7 +370,7 @@ export function CheckInScreen() {
               manualCampusId || authUser?.campusId || DEMO_CHECKIN_CAMPUS_ID
             }
             onCampusIdChange={setManualCampusId}
-            drillIdValue={manualDrillId || campusActiveDrillId || ''}
+            drillIdValue={manualDrillId || resolvedLiveDrillId || ''}
             onDrillIdChange={setManualDrillId}
             studentUidValue={
               manualStudentUid || authUser?.uid || DEMO_CHECKIN_STUDENT_UID
@@ -294,10 +379,13 @@ export function CheckInScreen() {
           />
         )}
 
+        <ActiveSosLockBanner activeSos={activeSos} />
+
         <CheckInCameraCard
           readerElementId={QR_READER_ELEMENT_ID}
           isScanning={isScanning}
           cameraError={cameraError}
+          disabled={hasPendingSos}
           onStartCamera={startCamera}
           onStopCamera={stopCamera}
         />
@@ -315,6 +403,7 @@ export function CheckInScreen() {
           manualQrInput={manualQrInput}
           onManualQrChange={setManualQrInput}
           onSubmitQr={handleDecodedQr}
+          disabled={hasPendingSos}
           useDemoMode={useDemoMode}
           onSimulateQr={handleDecodedQr}
           onResetDemo={handleResetDemo}

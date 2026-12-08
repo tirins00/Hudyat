@@ -10,6 +10,10 @@ import PageGrid from '../components/ui/PageGrid.jsx';
 import PageStack from '../components/ui/PageStack.jsx';
 import { useAuth } from '../routes/authContext.js';
 import {
+  canViewTotalStudents,
+  subscribeCampusStudentCount,
+} from '../services/CampusRepository.js';
+import {
   DRILL_PHASE_ORDER,
   DrillService,
 } from '../services/DrillService.js';
@@ -72,6 +76,26 @@ export default function DrillDashboard({ drillService = DrillService }) {
 
   const isCoordinator =
     user?.role === ROLES.COORDINATOR || user?.role === ROLES.ADMIN;
+  const showTotalStudents = canViewTotalStudents(user?.role);
+  const userCampusId = user?.campusId || 'cit-u';
+  const [studentCountState, setStudentCountState] = useState({
+    campusId: '',
+    count: null,
+  });
+
+  useEffect(() => {
+    if (!showTotalStudents || !userCampusId) {
+      return undefined;
+    }
+    return subscribeCampusStudentCount(userCampusId, (count) => {
+      setStudentCountState({ campusId: userCampusId, count });
+    });
+  }, [showTotalStudents, userCampusId]);
+
+  const totalStudentsCount =
+    showTotalStudents && studentCountState.campusId === userCampusId
+      ? studentCountState.count
+      : null;
 
   async function runAction(fn) {
     setError('');
@@ -184,6 +208,7 @@ export default function DrillDashboard({ drillService = DrillService }) {
               />
 
               <DrillMetricsSummary
+                totalStudentsCount={totalStudentsCount}
                 expectedCount={expectedEntries.length}
                 countedResponses={countedResponses}
                 requiresQrVerification={Boolean(requiresQrVerification)}

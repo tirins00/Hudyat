@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  SOS_FALLBACK_ZONES,
   SOS_PRESETS,
   sendSos,
   subscribeToSosAlerts,
@@ -8,33 +9,41 @@ import Button from './ui/Button.jsx';
 import Card from './ui/Card.jsx';
 import StatusBadge from './ui/StatusBadge.jsx';
 
-const DEFAULT_ZONE_OPTIONS = Object.freeze([
-  { nodeId: 'eng-401', label: 'ENG 401 (Room)' },
-  { nodeId: 'stair-a', label: 'Stairway A' },
-  { nodeId: 'corridor-4f', label: 'Corridor 4F' },
-  { nodeId: 'restroom-4f', label: 'Restroom' },
-  { nodeId: 'canteen', label: 'Canteen' },
-  { nodeId: 'library', label: 'Library' },
-]);
-
 function formatSosTime(sos) {
-  return sos.createdAt.toDate().toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
+  const createdAt = sos?.createdAt;
+  if (!createdAt) return 'Just now';
+  if (typeof createdAt.toDate === 'function') {
+    return createdAt.toDate().toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+  }
+  if (createdAt instanceof Date) {
+    return createdAt.toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+  }
+  return 'Just now';
 }
 
 export function SosSheet({
   drillId,
   studentUid,
   studentName,
-  defaultZoneId = 'stair-a',
-  zoneOptions = DEFAULT_ZONE_OPTIONS,
+  defaultZoneId = '',
+  zoneOptions = SOS_FALLBACK_ZONES,
   useDemoMode = false,
   onClose,
   onSent,
 }) {
+  const effectiveZoneOptions =
+    Array.isArray(zoneOptions) && zoneOptions.length > 0
+      ? zoneOptions
+      : SOS_FALLBACK_ZONES;
+
   const [selectedPreset, setSelectedPreset] = useState(SOS_PRESETS[0].label);
   const [selectedZoneId, setSelectedZoneId] = useState(defaultZoneId);
   const [note, setNote] = useState('');
@@ -43,9 +52,15 @@ export function SosSheet({
   const [sentSosId, setSentSosId] = useState(null);
   const [sentSosSnapshot, setSentSosSnapshot] = useState(null);
 
+  const effectiveSelectedZoneId = effectiveZoneOptions.some(
+    (z) => z.nodeId === selectedZoneId,
+  )
+    ? selectedZoneId
+    : effectiveZoneOptions[0].nodeId;
+
   // Subscribe to live status updates (Sent -> Acknowledged -> Resolved) for the sent SOS.
   useEffect(() => {
-    if (!sentSosId) return;
+    if (!sentSosId || !drillId) return;
     const unsub = subscribeToSosAlerts(
       drillId,
       (alerts) => {
@@ -63,13 +78,15 @@ export function SosSheet({
     setError(null);
     setIsSending(true);
     try {
-      const zoneObj = zoneOptions.find((z) => z.nodeId === selectedZoneId);
+      const zoneObj = effectiveZoneOptions.find(
+        (z) => z.nodeId === effectiveSelectedZoneId,
+      );
       const created = await sendSos(
         {
           drillId,
           uid: studentUid,
-          nodeId: selectedZoneId,
-          zoneLabel: zoneObj?.label ?? selectedZoneId,
+          nodeId: effectiveSelectedZoneId,
+          zoneLabel: zoneObj?.label ?? effectiveSelectedZoneId,
           message: selectedPreset,
           note,
         },
@@ -202,11 +219,11 @@ export function SosSheet({
               Current / Last known zone
             </span>
             <select
-              value={selectedZoneId}
+              value={effectiveSelectedZoneId}
               onChange={(e) => setSelectedZoneId(e.target.value)}
               className="w-full min-h-12 px-3.5 rounded-xl border border-slate-300 bg-white text-slate-950 text-sm font-bold focus:border-slate-900 focus:outline-none"
             >
-              {zoneOptions.map((z) => (
+              {effectiveZoneOptions.map((z) => (
                 <option key={z.nodeId} value={z.nodeId}>
                   {z.label}
                 </option>

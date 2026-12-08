@@ -6,6 +6,7 @@ import StatusBadge from '../ui/StatusBadge.jsx';
  * Displays expected vs verified response metrics and the live participant check-in feed.
  */
 export default function DrillMetricsSummary({
+  totalStudentsCount = null,
   expectedCount,
   countedResponses,
   requiresQrVerification,
@@ -14,10 +15,18 @@ export default function DrillMetricsSummary({
     expectedCount > 0
       ? Math.round((countedResponses.length / expectedCount) * 100)
       : 0;
+  const showTotalStudents = typeof totalStudentsCount === 'number';
 
   return (
     <Card title="Expected Entries & Responses" className="space-y-4">
-      <div className="grid grid-cols-3 gap-3">
+      <div
+        className={`grid gap-3 ${
+          showTotalStudents ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'
+        }`}
+      >
+        {showTotalStudents && (
+          <StatCard label="Total Students" value={totalStudentsCount} />
+        )}
         <StatCard label="Expected" value={expectedCount} />
         <StatCard
           label={requiresQrVerification ? 'Verified' : 'Responses'}
