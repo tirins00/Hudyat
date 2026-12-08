@@ -14,10 +14,13 @@ export const EMERGENCY_CHANNEL_ID = 'hudyat-emergency';
 export const EMERGENCY_CHANNEL_CONFIG = Object.freeze({
   id: EMERGENCY_CHANNEL_ID,
   name: 'Emergency Drill Alerts',
-  description: 'High-priority campus drill phase notifications',
+  description:
+    'High-priority campus drill phase notifications with sound and vibration',
   importance: 5,
   visibility: 1,
   vibration: true,
+  lights: true,
+  lightColor: '#DC2626',
 });
 
 const MAX_ANDROID_NOTIFICATION_ID = 2147483647; // 2^31 - 1 (Java 32-bit signed int max)
@@ -138,14 +141,11 @@ export class LocalNotificationServiceImpl {
             title: copy.title,
             body,
             channelId: EMERGENCY_CHANNEL_ID,
+            foreground: true,
             extra: {
               drillId: drillId || null,
               phase: normalizedPhase,
               route: '/student/alert',
-            },
-            schedule: {
-              at: new Date(this._now() + 250),
-              allowWhileIdle: true,
             },
           },
         ],

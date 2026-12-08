@@ -18,6 +18,7 @@ import {
 } from '../src/services/SoundService.js';
 import {
   ALERT_PULSE_VIBRATION_PATTERNS,
+  VIBRATION_PATTERNS,
   VibrationServiceImpl,
 } from '../src/services/VibrationService.js';
 import { DRILL_PHASES } from '../src/types/models.js';
@@ -680,5 +681,70 @@ describe('Repeating pulse-pause-repeat drill alert sound & vibration', () => {
     ]);
 
     loop.stop();
+  });
+
+  it('stops repeating loop and plays one-shot All Clear chime + short 200ms vibration on live evacuate -> ended transition only', async () => {
+    const { MockAudioContext, instances } = createMockAudioContextClass();
+    const vibrateMock = vi.fn(() => true);
+    const soundService = new SoundServiceImpl(MockAudioContext);
+    const vibrationService = new VibrationServiceImpl(
+      { vibrate: vibrateMock },
+      null,
+    );
+    const loop = new DrillAlertLoopImpl({
+      soundService,
+      vibrationService,
+      targetWindow: createMockWindowTarget(),
+    });
+    const coordinator = createDrillAlertCoordinator({
+      alertLoop: loop,
+      getCampusId: () => 'cit-u',
+      isBackgrounded: () => false,
+    });
+
+    // 1. Initial load where latest drill is ALREADY ended -> must NOT play chime or vibrate
+    coordinator.handleDrillsSnapshot([
+      { id: 'drill-already-ended', campusId: 'cit-u', phase: DRILL_PHASES.ENDED },
+    ]);
+    await Promise.resolve();
+    expect(loop.isActive()).toBe(false);
+    expect(vibrateMock).not.toHaveBeenCalled();
+    expect(instances).toHaveLength(0);
+
+    // 2. Live drill starts in EVACUATE
+    coordinator.handleDrillsSnapshot([
+      { id: 'drill-all-clear', campusId: 'cit-u', phase: DRILL_PHASES.EVACUATE },
+    ]);
+    await Promise.resolve();
+    expect(loop.isActive()).toBe(true);
+    const evacOscs = [...instances[0].oscillators];
+    expect(evacOscs.length).toBeGreaterThan(0);
+
+    // 3. Live transition EVACUATE -> ENDED: stops repeating loop, plays one-shot All Clear chime + 200ms pulse
+    instances[0].oscillators.length = 0;
+    vibrateMock.mockClear();
+
+    coordinator.handleDrillsSnapshot([
+      { id: 'drill-all-clear', campusId: 'cit-u', phase: DRILL_PHASES.ENDED },
+    ]);
+    await Promise.resolve();
+
+    expect(loop.isActive()).toBe(false);
+    expect(evacOscs.every((o) => o.stop.mock.calls.length > 0)).toBe(true);
+    // Cancel ongoing alarm (0), then fire short single 200ms confirmation pulse
+    expect(vibrateMock.mock.calls).toEqual([[0], [VIBRATION_PATTERNS.ALL_CLEAR]]);
+    expect(VIBRATION_PATTERNS.ALL_CLEAR).toEqual([200]);
+
+    // Ascending C5 -> E5 -> G5 sine chime (3 oscillators) connected to destination
+    expect(instances[0].oscillators).toHaveLength(3);
+    expect(instances[0].oscillators.every((o) => o.type === 'sine')).toBe(true);
+    expect(instances[0].oscillators.map((o) => o.frequency.value)).toEqual([
+      523.25, 659.25, 783.99,
+    ]);
+
+    // Non-repeating: advancing timers must NOT trigger any further chimes or vibrations
+    await vi.advanceTimersByTimeAsync(ALERT_REPEAT_CYCLE_MS * 3);
+    expect(instances[0].oscillators).toHaveLength(3);
+    expect(vibrateMock).toHaveBeenCalledTimes(2);
   });
 });

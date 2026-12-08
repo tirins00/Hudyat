@@ -472,6 +472,14 @@ export class SoundServiceImpl {
   }
 
   /**
+   * Plays a distinct, non-repeating one-shot ascending "All Clear" chime
+   * (C5 -> E5 -> G5, ~1.2s) when a live drill transitions to `ended`.
+   */
+  playAllClearChime({ resumeTimeoutMs = AUDIO_RESUME_TIMEOUT_MS } = {}) {
+    return this.playAlertPulse(DRILL_PHASES.ENDED, { resumeTimeoutMs });
+  }
+
+  /**
    * Starts a repeating intermittent pulse-pause-repeat audio pattern
    * (~1.8s pulse followed by ~2.7s silence) until `stopAlertSound()` is called.
    */
@@ -555,6 +563,10 @@ export function unlockAudio() {
 
 export function playPhaseAlertSound(phase) {
   return SoundService.playPhaseAlertSound(phase);
+}
+
+export function playAllClearChime(options) {
+  return SoundService.playAllClearChime(options);
 }
 
 export function stopAlertSound() {

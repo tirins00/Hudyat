@@ -129,4 +129,68 @@ describe('AlertCoordinator', () => {
       title: 'Q4 Drill',
     });
   });
+
+  it('plays one-shot All Clear chime + vibration on live evacuate -> ended transition, but NOT when initial drill is already ended', () => {
+    const alertLoop = {
+      active: false,
+      phase: null,
+      isActive() {
+        return this.active;
+      },
+      getState() {
+        return { active: this.active, phase: this.phase };
+      },
+      updatePhase: vi.fn(({ phase }) => {
+        alertLoop.active = true;
+        alertLoop.phase = phase;
+        return true;
+      }),
+      playAllClear: vi.fn(() => {
+        alertLoop.active = false;
+        alertLoop.phase = null;
+        return true;
+      }),
+      stop: vi.fn(() => {
+        alertLoop.active = false;
+        alertLoop.phase = null;
+      }),
+    };
+    const sendPhaseLocalNotification = vi.fn(async () => true);
+
+    const coordinator = createDrillAlertCoordinator({
+      alertLoop,
+      localNotificationService: { sendPhaseLocalNotification },
+      getCampusId: () => 'cit-u',
+      isBackgrounded: () => true,
+    });
+
+    // Initial load with an already-ended drill must NOT fire All Clear or notify
+    coordinator.handleDrillsSnapshot([
+      { id: 'd-old', campusId: 'cit-u', phase: DRILL_PHASES.ENDED, title: 'Past Drill' },
+    ]);
+    expect(alertLoop.playAllClear).not.toHaveBeenCalled();
+    expect(sendPhaseLocalNotification).not.toHaveBeenCalled();
+
+    // Live drill starts in evacuate, then transitions to ended -> fires playAllClear once
+    coordinator.handleDrillsSnapshot([
+      { id: 'd-live', campusId: 'cit-u', phase: DRILL_PHASES.EVACUATE, title: 'Live Drill' },
+    ]);
+    expect(alertLoop.updatePhase).toHaveBeenCalledTimes(1);
+
+    coordinator.handleDrillsSnapshot([
+      { id: 'd-live', campusId: 'cit-u', phase: DRILL_PHASES.ENDED, title: 'Live Drill' },
+    ]);
+    expect(alertLoop.playAllClear).toHaveBeenCalledTimes(1);
+    expect(sendPhaseLocalNotification).toHaveBeenLastCalledWith({
+      drillId: 'd-live',
+      phase: DRILL_PHASES.ENDED,
+      title: 'Live Drill',
+    });
+
+    // Repeated ended snapshots must NOT replay All Clear
+    coordinator.handleDrillsSnapshot([
+      { id: 'd-live', campusId: 'cit-u', phase: DRILL_PHASES.ENDED, title: 'Live Drill' },
+    ]);
+    expect(alertLoop.playAllClear).toHaveBeenCalledTimes(1);
+  });
 });
