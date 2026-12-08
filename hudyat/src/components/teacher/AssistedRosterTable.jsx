@@ -1,14 +1,22 @@
+import { useState } from 'react';
 import { isVerifiedCheckIn } from '../../services/HeadcountService.js';
+import { DEFAULT_PAGE_SIZE, paginateItems } from '../../utils/pagination.js';
 import Button from '../ui/Button.jsx';
 import Card from '../ui/Card.jsx';
+import PaginationBar from '../ui/PaginationBar.jsx';
 import StatusBadge from '../ui/StatusBadge.jsx';
 
 /**
- * Student check-in status table for AssistedCheckInPage with teacher mark-present,
- * peer submission, and peer verification actions.
+ * Search-first student check-in status table for AssistedCheckInPage with
+ * pagination (max 15 per page), teacher mark-present, peer submission, and
+ * peer verification actions.
  */
 export default function AssistedRosterTable({
-  students,
+  students = [],
+  hasSearchQuery = true,
+  pageSize = DEFAULT_PAGE_SIZE,
+  page: controlledPage,
+  onPageChange,
   checkInByStudent,
   canVerifyOrMarkPresent,
   onMarkPresent,
@@ -16,12 +24,42 @@ export default function AssistedRosterTable({
   onConfirmPeer,
   onRejectPeer,
 }) {
+  const [uncontrolledPage, setUncontrolledPage] = useState(1);
+  const currentPageInput = controlledPage ?? uncontrolledPage;
+  const handlePageChange = onPageChange ?? setUncontrolledPage;
+
+  if (!hasSearchQuery) {
+    return (
+      <Card
+        aria-label="Search prompt"
+        className="text-center py-8 px-6 space-y-2"
+      >
+        <p className="text-base font-extrabold text-slate-950">
+          Search by student name or student number to check in a student
+        </p>
+        <p className="text-sm font-medium text-slate-700">
+          Enter a name or student ID above to display matching records.
+        </p>
+      </Card>
+    );
+  }
+
+  const pagination = paginateItems(students, currentPageInput, pageSize);
+
   return (
     <Card
       aria-label="Student check-in status table"
       padding="none"
       className="overflow-hidden"
     >
+      {students.length > 0 && (
+        <div className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700">
+          {pagination.totalPages > 1
+            ? `Showing ${pagination.startItem}–${pagination.endItem} of ${pagination.totalItems} matching students`
+            : `${pagination.totalItems} matching ${pagination.totalItems === 1 ? 'student' : 'students'}`}
+        </div>
+      )}
+
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
@@ -47,7 +85,7 @@ export default function AssistedRosterTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200 text-slate-900">
-            {students.length === 0 ? (
+            {pagination.items.length === 0 ? (
               <tr>
                 <td
                   colSpan={3}
@@ -57,12 +95,14 @@ export default function AssistedRosterTable({
                 </td>
               </tr>
             ) : (
-              students.map((student) => {
+              pagination.items.map((student) => {
                 const checkIn = checkInByStudent.get(student.uid);
                 const verified = isVerifiedCheckIn(checkIn);
                 const isPendingPeer = Boolean(
                   checkIn && checkIn.method === 'peer' && !verified,
                 );
+                const studentIdText =
+                  student.studentNumber || student.studentNo || '';
 
                 return (
                   <tr key={student.uid} className="hover:bg-slate-50/70">
@@ -70,9 +110,9 @@ export default function AssistedRosterTable({
                       <p className="text-sm font-bold text-slate-950">
                         {student.displayName}
                       </p>
-                      {student.studentNumber && (
+                      {studentIdText && (
                         <p className="text-xs font-medium text-slate-600">
-                          {student.studentNumber}
+                          {studentIdText}
                         </p>
                       )}
                     </td>
@@ -146,6 +186,17 @@ export default function AssistedRosterTable({
           </tbody>
         </table>
       </div>
+
+      <PaginationBar
+        currentPage={pagination.currentPage}
+        totalPages={pagination.totalPages}
+        totalItems={pagination.totalItems}
+        startItem={pagination.startItem}
+        endItem={pagination.endItem}
+        onPageChange={handlePageChange}
+        itemLabel="students"
+        ariaLabel="Assisted check-in results pagination"
+      />
     </Card>
   );
 }

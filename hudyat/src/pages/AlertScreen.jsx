@@ -11,6 +11,7 @@ import {
   getDrillPhaseEventKey,
   isActiveDrillPhase,
 } from '../services/AlertCoordinator.js';
+import { DrillAlertLoop } from '../services/AlertLoopService.js';
 import { DrillService } from '../services/DrillService.js';
 import { SoundService } from '../services/SoundService.js';
 import { VibrationService } from '../services/VibrationService.js';
@@ -24,7 +25,7 @@ const PHASE_ALERT_COPY = Object.freeze({
     title: 'EARTHQUAKE DRILL ALERT',
     instructions:
       'Drop to the floor, take cover under a sturdy desk or table, and hold on until the shaking stops.',
-    hapticSummary: '3 long pulses (Drop, Cover & Hold)',
+    hapticSummary: 'Pulse-pause-repeat (1.8s alert burst, 2.7s pause)',
   },
   [DRILL_PHASES.EVACUATE]: {
     badge: 'EVACUATE NOW • NO ELEVATORS',
@@ -33,7 +34,7 @@ const PHASE_ALERT_COPY = Object.freeze({
     title: 'EVACUATION PHASE ACTIVE',
     instructions:
       'Proceed calmly to your designated assembly area using stairwells only. Do not use elevators.',
-    hapticSummary: '4 urgent pulses (Evacuate Now)',
+    hapticSummary: 'Urgent pulse-pause-repeat (1.8s burst, 2.7s pause)',
   },
   [DRILL_PHASES.ENDED]: {
     badge: 'ALL CLEAR',
@@ -42,7 +43,7 @@ const PHASE_ALERT_COPY = Object.freeze({
     title: 'DRILL ENDED',
     instructions:
       'The drill has concluded. Follow coordinator instructions to return to rooms.',
-    hapticSummary: '1 steady confirmation pulse (All Clear)',
+    hapticSummary: 'Drill ended — repeating alerts stopped',
   },
 });
 
@@ -50,6 +51,7 @@ export default function AlertScreen({
   drillService = DrillService,
   vibrationService = VibrationService,
   soundService = SoundService,
+  alertLoop = DrillAlertLoop,
 }) {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -57,7 +59,9 @@ export default function AlertScreen({
   const isStudent = !user?.role || user.role === ROLES.STUDENT;
 
   const [drill, setDrill] = useState(null);
-  const [vibrating, setVibrating] = useState(false);
+  const [alertLoopState, setAlertLoopState] = useState(() =>
+    alertLoop.getState(),
+  );
   const [soundMuted, setSoundMuted] = useState(() => soundService.isMuted());
 
   const vibrationSupported = vibrationService.isSupported();
@@ -76,12 +80,28 @@ export default function AlertScreen({
     });
   }, [soundService]);
 
+  useEffect(() => {
+    const unsubscribe = alertLoop.subscribe((nextState) => {
+      setAlertLoopState(nextState);
+    });
+    return () => {
+      unsubscribe();
+      alertLoop.stop({ silenceCurrentKey: false });
+    };
+  }, [alertLoop]);
+
   const phase = drill?.phase || DRILL_PHASES.DCH;
   const isLive = isActiveDrillPhase(phase);
   const copy = PHASE_ALERT_COPY[phase] || PHASE_ALERT_COPY[DRILL_PHASES.DCH];
+  const alertActive = alertLoopState.active;
 
   useEffect(() => {
     if (!drill?.id) {
+      return;
+    }
+
+    if (!isLive) {
+      alertLoop.stop({ silenceCurrentKey: false });
       return;
     }
 
@@ -92,34 +112,36 @@ export default function AlertScreen({
     lastHandledKeyRef.current = eventKey;
 
     if (claimPhaseAlertTrigger(eventKey)) {
-      if (vibrationSupported) {
-        vibrationService.vibratePhase(phase);
-      }
-      soundService.playPhaseAlertSound(phase);
+      alertLoop.start({ phase, eventKey });
     }
-  }, [drill, phase, vibrationSupported, vibrationService, soundService]);
+  }, [drill, phase, isLive, alertLoop]);
 
   function handleToggleSoundMute() {
     soundService.unlockAudio();
     const nextMuted = soundService.toggleMuted();
     setSoundMuted(nextMuted);
-    if (!nextMuted && isLive) {
-      soundService.playPhaseAlertSound(phase);
+    if (!nextMuted && isLive && alertLoop.isActive()) {
+      void soundService.playAlertPulse(phase);
     }
   }
 
-  function handleToggleVibration() {
+  function handleStopOrReplayAlert() {
     soundService.unlockAudio();
-    if (vibrating) {
-      vibrationService.stopVibration();
-      soundService.stopAlertSound();
-      setVibrating(false);
+    if (alertActive) {
+      alertLoop.stop({ silenceCurrentKey: true });
+      return;
+    }
+
+    const eventKey = drill ? getDrillPhaseEventKey(drill) : `manual:${phase}`;
+    if (isLive) {
+      alertLoop.start({ phase, eventKey, force: true });
     } else {
-      const started = vibrationService.vibratePhase(phase);
-      if (!soundService.isMuted()) {
-        soundService.playPhaseAlertSound(phase);
+      if (vibrationSupported) {
+        vibrationService.vibratePhase(phase);
       }
-      setVibrating(started);
+      if (!soundService.isMuted()) {
+        void soundService.playPhaseAlertSound(phase);
+      }
     }
   }
 
@@ -144,11 +166,12 @@ export default function AlertScreen({
           isLive={isLive}
           copy={copy}
           soundMuted={soundMuted}
-          vibrating={vibrating}
+          alertActive={alertActive}
+          awaitingAudioUnlock={alertLoopState.awaitingAudioUnlock}
           audioSupported={audioSupported}
           vibrationSupported={vibrationSupported}
           onToggleSoundMute={handleToggleSoundMute}
-          onToggleVibration={handleToggleVibration}
+          onStopOrReplayAlert={handleStopOrReplayAlert}
         />
 
         <AlertActionGrid

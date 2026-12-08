@@ -4,7 +4,8 @@ import StatusBadge from '../ui/StatusBadge.jsx';
 
 /**
  * Displays the active emergency alert phase banner, safety instructions,
- * and visual/haptic/audio cue controls. Preserves < 3 Hz pulse invariant.
+ * and visual/haptic/audio cue controls with explicit Stop Alert / Silence.
+ * Preserves < 3 Hz pulse invariant.
  */
 export default function AlertPhaseCard({
   drill,
@@ -12,11 +13,12 @@ export default function AlertPhaseCard({
   isLive,
   copy,
   soundMuted,
-  vibrating,
+  alertActive = false,
+  awaitingAudioUnlock = false,
   audioSupported,
   vibrationSupported,
   onToggleSoundMute,
-  onToggleVibration,
+  onStopOrReplayAlert,
 }) {
   return (
     <Card
@@ -63,19 +65,25 @@ export default function AlertPhaseCard({
 
         <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3">
           <Button
-            variant={soundMuted ? 'primary' : 'secondary'}
-            onClick={onToggleSoundMute}
-            aria-pressed={soundMuted}
+            variant={alertActive ? 'danger' : 'secondary'}
+            onClick={onStopOrReplayAlert}
+            disabled={
+              !alertActive &&
+              !vibrationSupported &&
+              (!audioSupported || soundMuted)
+            }
+            className="min-h-12"
           >
-            {soundMuted ? 'Unmute Sound' : 'Mute Sound'}
+            {alertActive ? 'Stop Alert / Silence' : 'Replay Alert Cues'}
           </Button>
 
           <Button
-            variant="secondary"
-            onClick={onToggleVibration}
-            disabled={!vibrationSupported && (!audioSupported || soundMuted)}
+            variant={soundMuted ? 'primary' : 'secondary'}
+            onClick={onToggleSoundMute}
+            aria-pressed={soundMuted}
+            className="min-h-12"
           >
-            {vibrating ? 'Stop Alert Cues' : 'Replay Alert Cues'}
+            {soundMuted ? 'Unmute Sound' : 'Mute Sound'}
           </Button>
         </div>
 
@@ -85,13 +93,17 @@ export default function AlertPhaseCard({
             {audioSupported
               ? soundMuted
                 ? 'Muted (Visual & Haptic Active)'
-                : 'On'
+                : awaitingAudioUnlock
+                  ? 'Tap anywhere to resume audio (Visual & Haptic Active)'
+                  : alertActive
+                    ? 'Repeating pulse-pause alert active'
+                    : 'Ready'
               : 'Audio unavailable (Visual & Haptic Active)'}
           </p>
           <p>
             Haptic / Vibration:{' '}
             {vibrationSupported
-              ? `${vibrating ? 'Active' : 'Ready'} — ${copy.hapticSummary}`
+              ? `${alertActive ? 'Repeating' : 'Stopped'} — ${copy.hapticSummary}`
               : 'Not supported on this device (Visual Active)'}
           </p>
         </div>

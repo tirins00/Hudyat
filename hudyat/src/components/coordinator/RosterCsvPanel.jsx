@@ -3,9 +3,11 @@ import Card from '../ui/Card.jsx';
 import ErrorBanner from '../ui/ErrorBanner.jsx';
 import StatusBanner from '../ui/StatusBanner.jsx';
 
+const CSV_PREVIEW_LIMIT = 15;
+
 /**
- * CSV upload, validation error list, preview table, and Firestore import action
- * for student rosters and section enrollments.
+ * CSV upload, validation error list, capped preview table (first 15 rows),
+ * and Firestore import action for student rosters and section enrollments.
  */
 export default function RosterCsvPanel({
   fileName,
@@ -15,10 +17,11 @@ export default function RosterCsvPanel({
   importError,
   isImporting,
   canImport,
-  onDownloadSample,
   onFileChange,
   onImport,
+  previewLimit = CSV_PREVIEW_LIMIT,
 }) {
+  const previewRows = rows.slice(0, previewLimit);
   return (
     <Card
       id="panel-roster"
@@ -26,22 +29,16 @@ export default function RosterCsvPanel({
       aria-labelledby="tab-roster"
       className="space-y-6"
     >
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-extrabold text-slate-950">
-            1. Roster &amp; Enrollments CSV
-          </h2>
-          <p className="mt-1 text-sm font-medium text-slate-700">
-            Required columns:{' '}
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-bold text-slate-950">
-              studentNo, name, email, sectionName
-            </code>
-          </p>
-        </div>
-
-        <Button variant="secondary" onClick={onDownloadSample}>
-          Download Sample CSV
-        </Button>
+      <div>
+        <h2 className="text-xl font-extrabold text-slate-950">
+          1. Roster &amp; Enrollments CSV
+        </h2>
+        <p className="mt-1 text-sm font-medium text-slate-700">
+          Required columns:{' '}
+          <code className="rounded bg-slate-100 px-1.5 py-0.5 font-bold text-slate-950">
+            studentNo, name, email, sectionName
+          </code>
+        </p>
       </div>
 
       <div>
@@ -88,8 +85,7 @@ export default function RosterCsvPanel({
           {rows.length > 0 && (
             <div>
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-2">
-                Preview (first {Math.min(5, rows.length)} of {rows.length} valid
-                rows)
+                Preview — Showing {previewRows.length} of {rows.length} rows
               </h3>
               <div className="overflow-x-auto rounded-xl border border-slate-200">
                 <table className="w-full text-left border-collapse">
@@ -110,7 +106,7 @@ export default function RosterCsvPanel({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 text-sm">
-                    {rows.slice(0, 5).map((row, idx) => (
+                    {previewRows.map((row, idx) => (
                       <tr key={`${row.studentNo}-${row.sectionName}-${idx}`}>
                         <td className="px-3 py-2.5 font-bold text-slate-950">
                           {row.studentNo}

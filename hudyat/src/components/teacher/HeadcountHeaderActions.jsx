@@ -1,10 +1,12 @@
 import Button from '../ui/Button.jsx';
 
 /**
- * Header actions bar for HeadcountBoard (optional live Drill ID input + Demo/Live toggle).
+ * Header actions bar for HeadcountBoard (optional live Drill ID input +
+ * Settings-gated Demo/Live toggle).
  */
 export default function HeadcountHeaderActions({
   useDemoMode,
+  showDemoControls = false,
   drillIdValue,
   onDrillIdChange,
   onToggleMode,
@@ -24,11 +26,13 @@ export default function HeadcountHeaderActions({
         </label>
       )}
 
-      <Button variant="primary" onClick={onToggleMode}>
-        {useDemoMode
-          ? 'Mode: Demo (Switch to Live)'
-          : 'Mode: Live Firestore (Switch to Demo)'}
-      </Button>
+      {showDemoControls && (
+        <Button variant="primary" onClick={onToggleMode}>
+          {useDemoMode
+            ? 'Mode: Demo (Switch to Live)'
+            : 'Mode: Live Firestore (Switch to Demo)'}
+        </Button>
+      )}
     </>
   );
 }

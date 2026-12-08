@@ -5,6 +5,7 @@ import Button from '../ui/Button.jsx';
  */
 export default function CheckInHeaderActions({
   useDemoMode,
+  showDemoControls = false,
   onOpenSos,
   onToggleMode,
 }) {
@@ -13,11 +14,13 @@ export default function CheckInHeaderActions({
       <Button variant="danger" onClick={onOpenSos}>
         SOS
       </Button>
-      <Button variant="primary" onClick={onToggleMode}>
-        {useDemoMode
-          ? 'Mode: Demo (Switch to Live)'
-          : 'Mode: Live Firestore (Switch to Demo)'}
-      </Button>
+      {showDemoControls && (
+        <Button variant="primary" onClick={onToggleMode}>
+          {useDemoMode
+            ? 'Mode: Demo (Switch to Live)'
+            : 'Mode: Live Firestore (Switch to Demo)'}
+        </Button>
+      )}
     </>
   );
 }

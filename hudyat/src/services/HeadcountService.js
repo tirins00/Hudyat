@@ -15,6 +15,7 @@ export const ROSTER_STATUSES = Object.freeze({
   UNACCOUNTED: 'UNACCOUNTED',
   MISSING: 'MISSING',
   SOS: 'SOS',
+  STANDBY: 'STANDBY',
 });
 
 const ROSTER_STATUS_ORDER = Object.freeze({
@@ -23,6 +24,7 @@ const ROSTER_STATUS_ORDER = Object.freeze({
   [ROSTER_STATUSES.PENDING]: 2,
   [ROSTER_STATUSES.UNACCOUNTED]: 3,
   [ROSTER_STATUSES.ACCOUNTED]: 4,
+  [ROSTER_STATUSES.STANDBY]: 5,
 });
 
 /**
@@ -236,6 +238,139 @@ export function filterExpectedEntriesByTeacherScope({
     }
     return String(entry.teacherUid || '').trim() === normalizedTeacherUid;
   });
+}
+
+/**
+ * Builds a teacher's standby section roster from `sections`, `enrollments`,
+ * and `users` when no drill is currently active.
+ *
+ * @param {{
+ *   teacherUid?: string,
+ *   sections?: Array<Record<string, any>>,
+ *   enrollments?: Array<Record<string, any>>,
+ *   users?: Array<Record<string, any>>,
+ *   groupKey?: string | null,
+ * }} params
+ */
+export function buildTeacherStandbyRoster({
+  teacherUid = '',
+  sections = [],
+  enrollments = [],
+  users = [],
+  groupKey = null,
+} = {}) {
+  const normalizedTeacherUid = String(teacherUid || '').trim();
+  if (!normalizedTeacherUid) {
+    return {
+      assignedSections: [],
+      groupCounts: [],
+      rosterRows: [],
+      totalStudents: 0,
+    };
+  }
+
+  const assignedSections = (Array.isArray(sections) ? sections : [])
+    .filter(
+      (section) =>
+        section?.id &&
+        String(section.teacherUid || '').trim() === normalizedTeacherUid,
+    )
+    .sort((a, b) => {
+      const labelA = String(a.code || a.name || a.id);
+      const labelB = String(b.code || b.name || b.id);
+      return labelA.localeCompare(labelB);
+    });
+
+  const assignedById = new Map();
+  const groupBucketById = new Map();
+  for (const section of assignedSections) {
+    const label = String(section.code || section.name || section.id);
+    assignedById.set(section.id, { section, label });
+    groupBucketById.set(section.id, {
+      key: section.id,
+      group: label,
+      displayLabel: label,
+      sectionId: section.id,
+      roomNodeId: null,
+      roomLabel: '—',
+      expected: 0,
+      accounted: 0,
+      pending: 0,
+      unaccounted: 0,
+      missing: 0,
+      late: 0,
+    });
+  }
+
+  const usersById = new Map();
+  for (const user of Array.isArray(users) ? users : []) {
+    if (user?.uid) {
+      usersById.set(user.uid, user);
+    }
+  }
+
+  const seenPairs = new Set();
+  const allRows = [];
+  for (const enrollment of Array.isArray(enrollments) ? enrollments : []) {
+    if (!enrollment?.sectionId || !enrollment?.studentUid) continue;
+    const assigned = assignedById.get(enrollment.sectionId);
+    if (!assigned) continue;
+
+    const studentUid = String(enrollment.studentUid).trim();
+    if (!studentUid) continue;
+
+    const pairKey = `${enrollment.sectionId}::${studentUid}`;
+    if (seenPairs.has(pairKey)) continue;
+
+    const user = usersById.get(studentUid);
+    if (user && (user.active === false || (user.role && user.role !== 'student'))) {
+      continue;
+    }
+
+    seenPairs.add(pairKey);
+    const bucket = groupBucketById.get(enrollment.sectionId);
+    if (bucket) {
+      bucket.expected += 1;
+    }
+
+    const displayName = user?.displayName ?? studentUid;
+    const studentNo = String(
+      user?.studentNo ?? user?.studentNumber ?? '',
+    ).trim();
+
+    allRows.push({
+      rowKey: pairKey,
+      studentUid,
+      displayName,
+      studentNo,
+      groupKey: enrollment.sectionId,
+      group: assigned.label,
+      displayLabel: assigned.label,
+      sectionId: enrollment.sectionId,
+      status: ROSTER_STATUSES.STANDBY,
+      late: false,
+      checkInMethod: null,
+      sosMessage: null,
+    });
+  }
+
+  allRows.sort((a, b) => {
+    const groupDiff = a.displayLabel.localeCompare(b.displayLabel);
+    if (groupDiff !== 0) return groupDiff;
+    return a.displayName.localeCompare(b.displayName);
+  });
+
+  const groupCounts = Array.from(groupBucketById.values());
+  const rosterRows = groupKey
+    ? allRows.filter((row) => row.groupKey === groupKey)
+    : allRows;
+
+  return {
+    assignedSections,
+    groupCounts,
+    rosterRows,
+    totalStudents: allRows.length,
+  };
 }
 
 /**

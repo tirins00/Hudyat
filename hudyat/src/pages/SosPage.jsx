@@ -4,6 +4,7 @@ import SosSheet from '../components/SosSheet.jsx';
 import SosHeaderActions from '../components/student/SosHeaderActions.jsx';
 import SosLiveContextCard from '../components/student/SosLiveContextCard.jsx';
 import PageStack from '../components/ui/PageStack.jsx';
+import { usePreferences } from '../context/preferencesStore.js';
 import { useHudyatSession } from '../routes/useHudyatSession.js';
 
 const DEMO_DRILL_ID = 'demo-drill-2026-12-03';
@@ -15,8 +16,10 @@ export function SosPage() {
     activeDrillId: campusActiveDrillId,
     firebaseReady,
   } = useHudyatSession();
+  const { showDemoControls } = usePreferences();
   const [demoOverride, setDemoOverride] = useState(null);
-  const useDemoMode = demoOverride ?? (!firebaseReady || !authUser);
+  const useDemoMode =
+    (showDemoControls ? demoOverride : null) ?? (!firebaseReady || !authUser);
 
   const [manualDrillId, setManualDrillId] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -42,6 +45,7 @@ export function SosPage() {
       actions={
         <SosHeaderActions
           useDemoMode={useDemoMode}
+          showDemoControls={showDemoControls}
           onToggleMode={() => setDemoOverride(!useDemoMode)}
         />
       }

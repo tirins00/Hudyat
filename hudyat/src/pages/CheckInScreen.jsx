@@ -17,6 +17,7 @@ import {
   DEMO_CHECKIN_MAP_NODES,
   DEMO_CHECKIN_STUDENT_UID,
 } from '../data/checkInDemoData.js';
+import { usePreferences } from '../context/preferencesStore.js';
 import { getHeadcountFirestore } from '../firebase/headcountClient.js';
 import { useHudyatSession } from '../routes/useHudyatSession.js';
 import {
@@ -41,8 +42,10 @@ export function CheckInScreen() {
     activeDrillId: campusActiveDrillId,
     firebaseReady,
   } = useHudyatSession();
+  const { showDemoControls } = usePreferences();
   const [demoOverride, setDemoOverride] = useState(null);
-  const useDemoMode = demoOverride ?? (!firebaseReady || !authUser);
+  const useDemoMode =
+    (showDemoControls ? demoOverride : null) ?? (!firebaseReady || !authUser);
 
   const [manualDrillId, setManualDrillId] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -256,6 +259,7 @@ export function CheckInScreen() {
       actions={
         <CheckInHeaderActions
           useDemoMode={useDemoMode}
+          showDemoControls={showDemoControls}
           onOpenSos={() => setIsSosOpen(true)}
           onToggleMode={() => {
             setScanError(null);

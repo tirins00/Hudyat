@@ -3,10 +3,6 @@ import { useAuth } from './authContext.js';
 import { getRoleHomePath } from '../services/AuthService.js';
 import { ROLES } from '../types/models.js';
 import ActiveDrillWatcher from '../components/ActiveDrillWatcher.jsx';
-import AdminHomeView from '../components/admin/AdminHomeView.jsx';
-import CoordinatorHomeView from '../components/coordinator/CoordinatorHomeView.jsx';
-import StudentHomeView from '../components/student/StudentHomeView.jsx';
-import TeacherHomeView from '../components/teacher/TeacherHomeView.jsx';
 import LoginPage from '../pages/LoginPage.jsx';
 import ExpectedListPage from '../pages/ExpectedListPage.jsx';
 import RosterImportPage from '../pages/RosterImportPage.jsx';
@@ -21,6 +17,7 @@ import SosPage from '../pages/SosPage.jsx';
 import DrillDashboard from '../pages/DrillDashboard.jsx';
 import AlertScreen from '../pages/AlertScreen.jsx';
 import StepScreen from '../pages/StepScreen.jsx';
+import SettingsPage from '../pages/SettingsPage.jsx';
 
 function RoleGuard({ allowedRole, allowedRoles, children }) {
   const { user, loading } = useAuth();
@@ -137,7 +134,7 @@ function RoleRouter() {
           path="/student/*"
           element={
             <RoleGuard allowedRole={ROLES.STUDENT}>
-              <StudentHomeView />
+              <Navigate to={getRoleHomePath(ROLES.STUDENT)} replace />
             </RoleGuard>
           }
         />
@@ -171,7 +168,7 @@ function RoleRouter() {
           path="/teacher/*"
           element={
             <RoleGuard allowedRole={ROLES.TEACHER}>
-              <TeacherHomeView />
+              <Navigate to={getRoleHomePath(ROLES.TEACHER)} replace />
             </RoleGuard>
           }
         />
@@ -245,7 +242,7 @@ function RoleRouter() {
           path="/coordinator/*"
           element={
             <RoleGuard allowedRole={ROLES.COORDINATOR}>
-              <CoordinatorHomeView />
+              <Navigate to={getRoleHomePath(ROLES.COORDINATOR)} replace />
             </RoleGuard>
           }
         />
@@ -295,7 +292,24 @@ function RoleRouter() {
           path="/admin/*"
           element={
             <RoleGuard allowedRole={ROLES.ADMIN}>
-              <AdminHomeView />
+              <Navigate to={getRoleHomePath(ROLES.ADMIN)} replace />
+            </RoleGuard>
+          }
+        />
+
+        {/* Shared Settings route for all authenticated roles */}
+        <Route
+          path="/settings"
+          element={
+            <RoleGuard
+              allowedRoles={[
+                ROLES.STUDENT,
+                ROLES.TEACHER,
+                ROLES.COORDINATOR,
+                ROLES.ADMIN,
+              ]}
+            >
+              <SettingsPage />
             </RoleGuard>
           }
         />

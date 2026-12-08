@@ -12,6 +12,7 @@ import PageStack from '../components/ui/PageStack.jsx';
 import { db } from '../firebase/config.js';
 import { useAuth } from '../routes/authContext.js';
 import { findLatestDrillForCampus } from '../services/AlertCoordinator.js';
+import { DrillAlertLoop } from '../services/AlertLoopService.js';
 import { loadCampusBundle } from '../services/CampusRepository.js';
 import { CIT_U_SEED_DATA } from '../services/CampusSeeder.js';
 import {
@@ -261,6 +262,7 @@ export default function StepScreen({
         },
       );
       setSavedState({ key: drillPhaseKey, response: res });
+      DrillAlertLoop.stop({ silenceCurrentKey: true });
       vibrationService.vibrateStepConfirmed();
     } catch (err) {
       setError(
@@ -328,6 +330,7 @@ export default function StepScreen({
       ]);
 
       setSavedState({ key: drillPhaseKey, response: res });
+      DrillAlertLoop.stop({ silenceCurrentKey: true });
       vibrationService.vibrateStepConfirmed();
     } catch (err) {
       setError(err?.message || 'Failed to save safe arrival confirmation.');
