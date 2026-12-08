@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { BrowserRouter } from 'react-router-dom';
+import { PreferencesProvider } from './context/PreferencesProvider.jsx';
 import { AuthProvider } from './routes/AuthProvider.jsx';
 import RoleRouter from './routes/RoleRouter.jsx';
 import { unlockAudio } from './services/SoundService.js';
@@ -29,9 +30,11 @@ function App() {
 
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <RoleRouter />
-      </AuthProvider>
+      <PreferencesProvider>
+        <AuthProvider>
+          <RoleRouter />
+        </AuthProvider>
+      </PreferencesProvider>
     </BrowserRouter>
   );
 }

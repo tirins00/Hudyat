@@ -14,29 +14,37 @@ export const ROLE_DISPLAY_NAMES = Object.freeze({
   [ROLES.ADMIN]: 'Admin',
 });
 
+export const NAV_SECTION_LABELS = Object.freeze({
+  'live-ops': 'Live Ops',
+  'campus-admin': 'Campus Admin',
+  shared: 'Shared',
+});
+
 /**
- * Role navigation configuration mapping Student, Teacher, Coordinator, and Admin
- * destinations strictly to existing routes in `src/routes/RoleRouter.jsx`.
- * `mobile: true` selects the up-to-5 primary 1-click bottom tabs on `< lg`.
+ * Strictly role-scoped navigation configuration.
+ * Shared core across all roles: Evacuation Route + Settings.
+ * `mobile: true` selects the uncluttered <= 5-item bottom bar on `< lg`.
  */
 export const ROLE_NAV_CONFIG = Object.freeze({
   [ROLES.STUDENT]: [
     {
-      id: 'student-home',
-      label: 'Home',
-      shortLabel: 'Home',
-      to: '/student',
-      icon: 'home',
-      exact: true,
-      mobile: true,
-    },
-    {
-      id: 'student-alert',
-      label: 'Emergency Alert',
-      shortLabel: 'Alert',
-      to: '/student/alert',
-      matchPaths: ['/student/alert', '/alert'],
-      icon: 'alert',
+      id: 'student-drill-checkin',
+      label: 'Drill & Check-In',
+      shortLabel: 'Check-In',
+      to: '/student/step',
+      matchPaths: [
+        '/student/step',
+        '/student/steps',
+        '/student/check-in',
+        '/check-in',
+        '/student/alert',
+        '/alert',
+        '/student/sos',
+        '/sos',
+        '/student/assisted-check-in',
+        '/assisted-check-in',
+      ],
+      icon: 'checkin',
       mobile: true,
     },
     {
@@ -48,45 +56,16 @@ export const ROLE_NAV_CONFIG = Object.freeze({
       mobile: true,
     },
     {
-      id: 'student-step',
-      label: 'Safety Check-In',
-      shortLabel: 'Check-In',
-      to: '/student/step',
-      matchPaths: ['/student/step', '/student/steps', '/student/check-in', '/check-in'],
-      icon: 'checkin',
+      id: 'student-settings',
+      label: 'Settings',
+      shortLabel: 'Settings',
+      to: '/settings',
+      icon: 'settings',
       mobile: true,
-    },
-    {
-      id: 'student-sos',
-      label: 'Send SOS',
-      shortLabel: 'SOS',
-      to: '/student/sos',
-      matchPaths: ['/student/sos', '/sos'],
-      icon: 'sos',
-      tone: 'danger',
-      mobile: true,
-    },
-    {
-      id: 'student-assisted',
-      label: 'Check In a Classmate',
-      shortLabel: 'Classmate',
-      to: '/student/assisted-check-in',
-      matchPaths: ['/student/assisted-check-in', '/assisted-check-in'],
-      icon: 'users',
-      mobile: false,
     },
   ],
 
   [ROLES.TEACHER]: [
-    {
-      id: 'teacher-home',
-      label: 'My Sections',
-      shortLabel: 'Home',
-      to: '/teacher',
-      icon: 'home',
-      exact: true,
-      mobile: true,
-    },
     {
       id: 'teacher-headcount',
       label: 'Headcount Board',
@@ -114,26 +93,16 @@ export const ROLE_NAV_CONFIG = Object.freeze({
       mobile: true,
     },
     {
-      id: 'teacher-alert',
-      label: 'Emergency Alert',
-      shortLabel: 'Alert',
-      to: '/alert',
-      matchPaths: ['/alert'],
-      icon: 'alert',
+      id: 'teacher-settings',
+      label: 'Settings',
+      shortLabel: 'Settings',
+      to: '/settings',
+      icon: 'settings',
       mobile: true,
     },
   ],
 
   [ROLES.COORDINATOR]: [
-    {
-      id: 'coordinator-home',
-      label: 'Operations Home',
-      shortLabel: 'Home',
-      to: '/coordinator',
-      icon: 'home',
-      exact: true,
-      mobile: true,
-    },
     {
       id: 'coordinator-drills',
       label: 'Drill Dashboard',
@@ -152,37 +121,12 @@ export const ROLE_NAV_CONFIG = Object.freeze({
       mobile: true,
     },
     {
-      id: 'coordinator-expected',
-      label: 'Expected List',
-      shortLabel: 'Expected',
-      to: '/coordinator/expected-list',
-      matchPaths: ['/coordinator/expected-list', '/expected-list'],
-      icon: 'list',
-      mobile: true,
-    },
-    {
-      id: 'coordinator-roster',
-      label: 'Roster Import',
-      shortLabel: 'Roster',
-      to: '/coordinator/roster-import',
-      icon: 'upload',
-      mobile: true,
-    },
-    {
       id: 'coordinator-reports',
       label: 'Drill Reports',
       shortLabel: 'Reports',
       to: '/coordinator/reports',
       icon: 'chart',
-      mobile: false,
-    },
-    {
-      id: 'coordinator-assisted',
-      label: 'Assisted Check-In',
-      shortLabel: 'Assisted',
-      to: '/assisted-check-in',
-      icon: 'users',
-      mobile: false,
+      mobile: true,
     },
     {
       id: 'coordinator-route',
@@ -190,74 +134,37 @@ export const ROLE_NAV_CONFIG = Object.freeze({
       shortLabel: 'Route',
       to: '/coordinator/route',
       icon: 'route',
-      mobile: false,
+      mobile: true,
     },
     {
-      id: 'coordinator-campus',
-      label: 'Campus Setup',
-      shortLabel: 'Campus',
-      to: '/coordinator/campus-setup',
-      icon: 'building',
-      mobile: false,
-    },
-    {
-      id: 'coordinator-qr',
-      label: 'Assembly QR Sheets',
-      shortLabel: 'QR Sheets',
-      to: '/coordinator/qr-sheet',
-      icon: 'qr',
-      mobile: false,
-    },
-    {
-      id: 'coordinator-alert',
-      label: 'Alert View',
-      shortLabel: 'Alert',
-      to: '/alert',
-      icon: 'alert',
-      mobile: false,
+      id: 'coordinator-settings',
+      label: 'Settings',
+      shortLabel: 'Settings',
+      to: '/settings',
+      icon: 'settings',
+      mobile: true,
     },
   ],
 
   [ROLES.ADMIN]: [
-    {
-      id: 'admin-home',
-      label: 'Admin Home',
-      shortLabel: 'Home',
-      to: '/admin',
-      icon: 'home',
-      exact: true,
-      mobile: true,
-    },
-    {
-      id: 'admin-campus',
-      label: 'Campus Setup',
-      shortLabel: 'Campus',
-      to: '/admin/campus-setup',
-      icon: 'building',
-      mobile: true,
-    },
-    {
-      id: 'admin-qr',
-      label: 'QR Sheets',
-      shortLabel: 'QR Sheets',
-      to: '/admin/qr-sheet',
-      icon: 'qr',
-      mobile: true,
-    },
-    {
-      id: 'admin-roster',
-      label: 'Roster Import',
-      shortLabel: 'Roster',
-      to: '/admin/roster-import',
-      icon: 'upload',
-      mobile: true,
-    },
+    // Live Ops
     {
       id: 'admin-drills',
       label: 'Drill Dashboard',
       shortLabel: 'Drills',
       to: '/coordinator/drills',
       icon: 'drills',
+      section: 'live-ops',
+      mobile: true,
+    },
+    {
+      id: 'admin-headcount',
+      label: 'Headcount Board',
+      shortLabel: 'Headcount',
+      to: '/headcount',
+      matchPaths: ['/headcount', '/coordinator/headcount'],
+      icon: 'clipboard',
+      section: 'live-ops',
       mobile: true,
     },
     {
@@ -266,23 +173,55 @@ export const ROLE_NAV_CONFIG = Object.freeze({
       shortLabel: 'Reports',
       to: '/admin/reports',
       icon: 'chart',
+      section: 'live-ops',
+      mobile: true,
+    },
+    // Campus Admin (secondary setup tools — shown in desktop sidebar & Settings on mobile)
+    {
+      id: 'admin-campus',
+      label: 'Campus Setup',
+      shortLabel: 'Campus',
+      to: '/admin/campus-setup',
+      icon: 'building',
+      section: 'campus-admin',
       mobile: false,
     },
     {
-      id: 'admin-headcount',
-      label: 'Headcount Board',
-      shortLabel: 'Headcount',
-      to: '/headcount',
-      icon: 'clipboard',
+      id: 'admin-roster',
+      label: 'Roster Import',
+      shortLabel: 'Roster',
+      to: '/admin/roster-import',
+      icon: 'upload',
+      section: 'campus-admin',
       mobile: false,
     },
+    {
+      id: 'admin-qr',
+      label: 'QR Sheets',
+      shortLabel: 'QR Sheets',
+      to: '/admin/qr-sheet',
+      icon: 'qr',
+      section: 'campus-admin',
+      mobile: false,
+    },
+    // Shared
     {
       id: 'admin-route',
       label: 'Evacuation Route',
       shortLabel: 'Route',
       to: '/admin/route',
       icon: 'route',
-      mobile: false,
+      section: 'shared',
+      mobile: true,
+    },
+    {
+      id: 'admin-settings',
+      label: 'Settings',
+      shortLabel: 'Settings',
+      to: '/settings',
+      icon: 'settings',
+      section: 'shared',
+      mobile: true,
     },
   ],
 });
@@ -295,6 +234,43 @@ export function normalizePathname(pathname) {
 
 export function getRoleNavItems(role) {
   return ROLE_NAV_CONFIG[role] || ROLE_NAV_CONFIG[ROLES.STUDENT];
+}
+
+/**
+ * Groups role navigation items into visual sections when items define a `section`
+ * key (e.g., Admin: Live Ops, Campus Admin, Shared); otherwise returns a single
+ * unlabeled group.
+ *
+ * @param {string} role
+ * @returns {Array<{ key: string, label: string | null, items: Array<Record<string, any>> }>}
+ */
+export function getRoleNavSections(role) {
+  const items = getRoleNavItems(role);
+  const hasSections = items.some((item) => Boolean(item.section));
+
+  if (!hasSections) {
+    return [{ key: 'default', label: null, items }];
+  }
+
+  const sections = [];
+  const sectionMap = new Map();
+
+  for (const item of items) {
+    const key = item.section || 'default';
+    let group = sectionMap.get(key);
+    if (!group) {
+      group = {
+        key,
+        label: NAV_SECTION_LABELS[key] || null,
+        items: [],
+      };
+      sectionMap.set(key, group);
+      sections.push(group);
+    }
+    group.items.push(item);
+  }
+
+  return sections;
 }
 
 export function getMobileNavItems(role) {

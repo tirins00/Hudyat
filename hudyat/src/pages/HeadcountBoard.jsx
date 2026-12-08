@@ -14,15 +14,19 @@ import HeadcountMissingTable from '../components/teacher/HeadcountMissingTable.j
 import HeadcountRosterTable from '../components/teacher/HeadcountRosterTable.jsx';
 import HeadcountSosAlertList from '../components/teacher/HeadcountSosAlertList.jsx';
 import HeadcountSummaryCards from '../components/teacher/HeadcountSummaryCards.jsx';
+import Card from '../components/ui/Card.jsx';
 import ErrorBanner from '../components/ui/ErrorBanner.jsx';
 import PageStack from '../components/ui/PageStack.jsx';
+import StatusBadge from '../components/ui/StatusBadge.jsx';
 import { createInitialDemoData } from '../data/headcountDemoData.js';
+import { usePreferences } from '../context/preferencesStore.js';
 import { getHeadcountFirestore } from '../firebase/headcountClient.js';
 import { useHudyatSession } from '../routes/useHudyatSession.js';
 import { DrillService } from '../services/DrillService.js';
 import {
   HEADCOUNT_SCOPES,
   HeadcountService,
+  buildTeacherStandbyRoster,
   filterExpectedEntriesByTeacherScope,
   isAssemblyDeadlinePassed,
   resolveHeadcountDrillSelection,
@@ -38,7 +42,7 @@ import {
   sendSos,
   subscribeToSosAlerts,
 } from '../services/SosService.js';
-import { ROLES } from '../types/models.js';
+import { DRILL_PHASES, ROLES } from '../types/models.js';
 
 export function HeadcountBoard({ drillService = DrillService } = {}) {
   const {
@@ -46,17 +50,17 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
     activeDrillId: campusActiveDrillId,
     firebaseReady,
   } = useHudyatSession();
+  const { showDemoControls } = usePreferences();
   const [demoOverride, setDemoOverride] = useState(null);
-  const useDemoMode = demoOverride ?? (!firebaseReady || !authUser);
+  const useDemoMode =
+    (showDemoControls ? demoOverride : null) ?? (!firebaseReady || !authUser);
   const userCampusId = authUser?.campusId?.trim() || 'cit-u';
   const isTeacherRole = authUser?.role === ROLES.TEACHER;
 
-  const [scopeOverride, setScopeOverride] = useState(null);
-  const headcountScope =
-    scopeOverride ??
-    (isTeacherRole
-      ? HEADCOUNT_SCOPES.MY_SECTIONS
-      : HEADCOUNT_SCOPES.ALL_CAMPUS);
+  // Teachers are strictly locked to their assigned sections; Admin/Coordinator view campus-wide totals.
+  const headcountScope = isTeacherRole
+    ? HEADCOUNT_SCOPES.MY_SECTIONS
+    : HEADCOUNT_SCOPES.ALL_CAMPUS;
   const [selectedGroupKey, setSelectedGroupKey] = useState(null);
 
   const [manualDrillId, setManualDrillId] = useState(() => {
@@ -120,6 +124,7 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
   });
   const [liveUsers, setLiveUsers] = useState([]);
   const [liveSections, setLiveSections] = useState([]);
+  const [liveEnrollments, setLiveEnrollments] = useState([]);
   const [liveNodes, setLiveNodes] = useState([]);
   const [firestoreError, setFirestoreError] = useState(null);
 
@@ -138,6 +143,45 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
     }, 1000);
     return () => clearInterval(id);
   }, []);
+
+  // Subscribe to campus roster metadata even in standby (no active drill)
+  // so teachers can view their assigned section roster before/after drills.
+  useEffect(() => {
+    if (useDemoMode) return;
+
+    const db = getHeadcountFirestore();
+    if (!db) return;
+
+    const unsubscribers = [
+      onSnapshot(
+        query(collection(db, 'users')),
+        (snap) => {
+          setLiveUsers(snap.docs.map((d) => ({ ...d.data(), uid: d.id })));
+        },
+        (err) => setFirestoreError(err.message),
+      ),
+      onSnapshot(
+        query(collection(db, 'sections')),
+        (snap) => {
+          setLiveSections(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+        },
+        (err) => setFirestoreError(err.message),
+      ),
+      onSnapshot(
+        query(collection(db, 'enrollments')),
+        (snap) => {
+          setLiveEnrollments(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+        },
+        (err) => setFirestoreError(err.message),
+      ),
+    ];
+
+    return () => {
+      for (const unsub of unsubscribers) {
+        unsub();
+      }
+    };
+  }, [useDemoMode]);
 
   useEffect(() => {
     if (useDemoMode) return;
@@ -218,18 +262,6 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
         },
         (err) => setFirestoreError(err.message),
       ),
-    );
-
-    unsubscribers.push(
-      onSnapshot(query(collection(db, 'users')), (snap) => {
-        setLiveUsers(snap.docs.map((d) => ({ ...d.data(), uid: d.id })));
-      }),
-    );
-
-    unsubscribers.push(
-      onSnapshot(query(collection(db, 'sections')), (snap) => {
-        setLiveSections(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
-      }),
     );
 
     return () => {
@@ -581,6 +613,50 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
   );
   const resolvedSosCount = sosAlerts.length - incomingSosAlerts.length;
 
+  const isStandby =
+    !activeDrill ||
+    (!manualDrillId.trim() && activeDrill.phase === DRILL_PHASES.ENDED);
+
+  const standbyEnrollments = useMemo(() => {
+    if (!useDemoMode) return liveEnrollments;
+    return demoData.expectedEntries
+      .filter((entry) => entry.sectionId)
+      .map((entry) => ({
+        id: `${entry.sectionId}__${entry.studentUid}`,
+        sectionId: entry.sectionId,
+        studentUid: entry.studentUid,
+      }));
+  }, [useDemoMode, liveEnrollments, demoData.expectedEntries]);
+
+  const teacherStandbySummary = useMemo(
+    () =>
+      isTeacherRole
+        ? buildTeacherStandbyRoster({
+            teacherUid: authUser?.uid || '',
+            sections: rawSections,
+            enrollments: standbyEnrollments,
+            users: activeUsersList,
+          })
+        : { assignedSections: [], groupCounts: [], rosterRows: [], totalStudents: 0 },
+    [isTeacherRole, authUser?.uid, rawSections, standbyEnrollments, activeUsersList],
+  );
+
+  const effectiveStandbyGroupKey = useMemo(() => {
+    if (!selectedGroupKey) return null;
+    return teacherStandbySummary.groupCounts.some(
+      (g) => g.key === selectedGroupKey,
+    )
+      ? selectedGroupKey
+      : null;
+  }, [selectedGroupKey, teacherStandbySummary.groupCounts]);
+
+  const standbyRosterRows = useMemo(() => {
+    if (!effectiveStandbyGroupKey) return teacherStandbySummary.rosterRows;
+    return teacherStandbySummary.rosterRows.filter(
+      (row) => row.groupKey === effectiveStandbyGroupKey,
+    );
+  }, [teacherStandbySummary.rosterRows, effectiveStandbyGroupKey]);
+
   const hasPendingPeerInDemo = demoData.checkIns.some(
     (c) => c.method === 'peer' && !c.verifiedBy,
   );
@@ -594,14 +670,15 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
     <AppShell
       title="Headcount Board"
       subtitle={
-        activeDrill
+        activeDrill && !isStandby
           ? `${activeDrill.title} • Phase: ${activeDrill.phase.toUpperCase()}`
-          : 'No active drill selected'
+          : 'No active drill'
       }
       maxWidth="max-w-6xl"
       actions={
         <HeadcountHeaderActions
           useDemoMode={useDemoMode}
+          showDemoControls={showDemoControls}
           drillIdValue={drillIdInputValue}
           onDrillIdChange={setManualDrillId}
           onToggleMode={() => {
@@ -628,108 +705,105 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
           <ErrorBanner message={liveErrorBanner} />
         )}
 
-        {isTeacherRole && (
-          <section
-            aria-label="Headcount scope filter"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs"
-          >
-            <div>
-              <p className="text-sm font-extrabold text-slate-950">
-                {headcountScope === HEADCOUNT_SCOPES.MY_SECTIONS
-                  ? 'Viewing My Sections'
-                  : 'Viewing All Campus'}
-              </p>
-              <p className="text-xs font-semibold text-slate-700">
-                {headcountScope === HEADCOUNT_SCOPES.MY_SECTIONS
-                  ? `Showing expected students from your ${assignedSectionCount} assigned ${assignedSectionCount === 1 ? 'section' : 'sections'}.`
-                  : 'Showing campus-wide expected students across all sections and Not in class.'}
-              </p>
-            </div>
-            <div
-              role="group"
-              aria-label="Switch between My Sections and All Campus"
-              className="inline-flex rounded-xl border border-slate-300 bg-slate-100 p-1"
+        {isTeacherRole && isStandby ? (
+          <>
+            <Card
+              aria-label="Teacher headcount standby status"
+              className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
             >
-              <button
-                type="button"
-                onClick={() => {
-                  setScopeOverride(HEADCOUNT_SCOPES.MY_SECTIONS);
-                  setSelectedGroupKey(null);
-                }}
-                aria-pressed={headcountScope === HEADCOUNT_SCOPES.MY_SECTIONS}
-                className={`min-h-12 px-4 rounded-lg text-sm font-extrabold transition ${
-                  headcountScope === HEADCOUNT_SCOPES.MY_SECTIONS
-                    ? 'bg-slate-950 text-white shadow-xs'
-                    : 'text-slate-900 hover:bg-white/80'
-                }`}
-              >
-                My Sections
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setScopeOverride(HEADCOUNT_SCOPES.ALL_CAMPUS);
-                  setSelectedGroupKey(null);
-                }}
-                aria-pressed={headcountScope === HEADCOUNT_SCOPES.ALL_CAMPUS}
-                className={`min-h-12 px-4 rounded-lg text-sm font-extrabold transition ${
-                  headcountScope === HEADCOUNT_SCOPES.ALL_CAMPUS
-                    ? 'bg-slate-950 text-white shadow-xs'
-                    : 'text-slate-900 hover:bg-white/80'
-                }`}
-              >
-                All Campus
-              </button>
-            </div>
-          </section>
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <StatusBadge status="idle">Standby</StatusBadge>
+                  <h2 className="text-lg font-extrabold text-slate-950">
+                    No active drill
+                  </h2>
+                </div>
+                <p className="text-sm font-medium text-slate-700">
+                  Your{' '}
+                  {assignedSectionCount === 1
+                    ? '1 assigned section is'
+                    : `${assignedSectionCount} assigned sections are`}{' '}
+                  shown below in standby. Live accountability tracking starts
+                  automatically once a drill begins.
+                </p>
+              </div>
+              <div className="shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-right">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+                  Assigned Roster
+                </p>
+                <p className="text-lg font-extrabold tabular-nums text-slate-950">
+                  {teacherStandbySummary.totalStudents}{' '}
+                  {teacherStandbySummary.totalStudents === 1
+                    ? 'student'
+                    : 'students'}
+                </p>
+              </div>
+            </Card>
+
+            <HeadcountRosterTable
+              title="Assigned Section Roster"
+              subtitle={
+                teacherStandbySummary.totalStudents === 0
+                  ? 'No students enrolled in your assigned sections yet'
+                  : `${teacherStandbySummary.totalStudents} ${teacherStandbySummary.totalStudents === 1 ? 'student' : 'students'} in standby across your assigned ${assignedSectionCount === 1 ? 'section' : 'sections'}`
+              }
+              rosterRows={standbyRosterRows}
+              groupCounts={teacherStandbySummary.groupCounts}
+              selectedGroupKey={effectiveStandbyGroupKey}
+              onSelectGroup={setSelectedGroupKey}
+              emptyMessage="No active drill — no students are currently enrolled in your assigned sections."
+            />
+          </>
+        ) : (
+          <>
+            <HeadcountSosAlertList
+              incomingSosAlerts={incomingSosAlerts}
+              resolvedSosCount={resolvedSosCount}
+              sosActionError={sosActionError}
+              activeUsersList={activeUsersList}
+              activeNodesList={activeNodesList}
+              activeResponsesList={activeResponsesList}
+              onAcknowledgeSos={handleAcknowledgeSos}
+              onResolveSos={handleResolveSos}
+            />
+
+            <HeadcountSummaryCards
+              totals={totals}
+              isDeadlinePassed={isDeadlinePassed}
+            />
+
+            <HeadcountGroupTable
+              groupCounts={groupCounts}
+              isDeadlinePassed={isDeadlinePassed}
+              selectedGroupKey={isTeacherRole ? effectiveSelectedGroupKey : null}
+              onSelectGroup={isTeacherRole ? setSelectedGroupKey : undefined}
+              emptyMessage={
+                !activeDrill
+                  ? 'No active drill'
+                  : isTeacherRole
+                    ? 'No expected students in your assigned sections for this drill.'
+                    : 'No expected entries recorded for this drill yet.'
+              }
+            />
+
+            {isTeacherRole && (
+              <HeadcountRosterTable
+                rosterRows={rosterRows}
+                groupCounts={groupCounts}
+                selectedGroupKey={effectiveSelectedGroupKey}
+                onSelectGroup={setSelectedGroupKey}
+                emptyMessage="No students assigned to your sections for this drill yet."
+              />
+            )}
+
+            <HeadcountMissingTable
+              isDeadlinePassed={isDeadlinePassed}
+              deadlineMs={deadlineMs}
+              missingRows={missingRows}
+              onAlertNearest={(row) => headcountService?.alertNearest(row)}
+            />
+          </>
         )}
-
-        <HeadcountSosAlertList
-          incomingSosAlerts={incomingSosAlerts}
-          resolvedSosCount={resolvedSosCount}
-          sosActionError={sosActionError}
-          activeUsersList={activeUsersList}
-          activeNodesList={activeNodesList}
-          activeResponsesList={activeResponsesList}
-          onAcknowledgeSos={handleAcknowledgeSos}
-          onResolveSos={handleResolveSos}
-        />
-
-        <HeadcountSummaryCards
-          totals={totals}
-          isDeadlinePassed={isDeadlinePassed}
-        />
-
-        <HeadcountGroupTable
-          groupCounts={groupCounts}
-          isDeadlinePassed={isDeadlinePassed}
-          selectedGroupKey={effectiveSelectedGroupKey}
-          onSelectGroup={setSelectedGroupKey}
-          emptyMessage={
-            headcountScope === HEADCOUNT_SCOPES.MY_SECTIONS
-              ? 'No expected entries found in your assigned sections for this drill. Switch to All Campus to inspect campus-wide totals.'
-              : 'No expected entries recorded for this drill yet.'
-          }
-        />
-
-        <HeadcountRosterTable
-          rosterRows={rosterRows}
-          groupCounts={groupCounts}
-          selectedGroupKey={effectiveSelectedGroupKey}
-          onSelectGroup={setSelectedGroupKey}
-          emptyMessage={
-            headcountScope === HEADCOUNT_SCOPES.MY_SECTIONS
-              ? 'No students assigned to your sections for this drill yet.'
-              : 'No expected students in the roster for this drill yet.'
-          }
-        />
-
-        <HeadcountMissingTable
-          isDeadlinePassed={isDeadlinePassed}
-          deadlineMs={deadlineMs}
-          missingRows={missingRows}
-          onAlertNearest={(row) => headcountService?.alertNearest(row)}
-        />
       </PageStack>
     </AppShell>
   );

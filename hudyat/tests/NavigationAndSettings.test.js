@@ -1,0 +1,454 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../src/firebase/config.js', () => ({ auth: {}, db: {} }));
+
+import RosterCsvPanel from '../src/components/coordinator/RosterCsvPanel.jsx';
+import ScheduleCsvPanel from '../src/components/coordinator/ScheduleCsvPanel.jsx';
+import {
+  getMobileNavItems,
+  getRoleNavItems,
+  getRoleNavSections,
+} from '../src/components/layout/NavConfig.js';
+import SidebarNav from '../src/components/layout/SidebarNav.jsx';
+import CheckInHeaderActions from '../src/components/student/CheckInHeaderActions.jsx';
+import SosHeaderActions from '../src/components/student/SosHeaderActions.jsx';
+import AssistedHeaderActions from '../src/components/teacher/AssistedHeaderActions.jsx';
+import HeadcountHeaderActions from '../src/components/teacher/HeadcountHeaderActions.jsx';
+import {
+  PREFERENCES_STORAGE_KEYS,
+  PreferencesContext,
+  readShowDemoControls,
+  readSidebarCollapsed,
+  writeShowDemoControls,
+  writeSidebarCollapsed,
+} from '../src/context/preferencesStore.js';
+import SettingsPage from '../src/pages/SettingsPage.jsx';
+import { AuthContext } from '../src/routes/authContext.js';
+import { ROLE_HOME_PATHS, getRoleHomePath } from '../src/services/AuthService.js';
+import { ROLES } from '../src/types/models.js';
+
+function createMemoryStorage() {
+  const store = new Map();
+  return {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => {
+      store.set(key, String(value));
+    },
+    removeItem: (key) => {
+      store.delete(key);
+    },
+  };
+}
+
+describe('Role-based landing redirects', () => {
+  it('maps each role directly to its primary operational screen', () => {
+    expect(ROLE_HOME_PATHS).toEqual({
+      [ROLES.STUDENT]: '/student/step',
+      [ROLES.TEACHER]: '/teacher/headcount',
+      [ROLES.COORDINATOR]: '/coordinator/drills',
+      [ROLES.ADMIN]: '/coordinator/drills',
+    });
+
+    expect(getRoleHomePath(ROLES.STUDENT)).toBe('/student/step');
+    expect(getRoleHomePath(ROLES.TEACHER)).toBe('/teacher/headcount');
+    expect(getRoleHomePath(ROLES.COORDINATOR)).toBe('/coordinator/drills');
+    expect(getRoleHomePath(ROLES.ADMIN)).toBe('/coordinator/drills');
+    expect(getRoleHomePath('unknown')).toBe('/login');
+  });
+});
+
+describe('Role-scoped navigation (desktop sidebar & mobile bottom nav)', () => {
+  it('scopes Student nav to exactly 3 items (Drill & Check-In, Evacuation Route, Settings)', () => {
+    const items = getRoleNavItems(ROLES.STUDENT);
+    expect(items.map((i) => i.label)).toEqual([
+      'Drill & Check-In',
+      'Evacuation Route',
+      'Settings',
+    ]);
+    expect(items.map((i) => i.to)).toEqual([
+      '/student/step',
+      '/student/route',
+      '/settings',
+    ]);
+    expect(getMobileNavItems(ROLES.STUDENT)).toHaveLength(3);
+  });
+
+  it('scopes Teacher nav to exactly 4 items without My Sections or Emergency Alert', () => {
+    const items = getRoleNavItems(ROLES.TEACHER);
+    expect(items.map((i) => i.label)).toEqual([
+      'Headcount Board',
+      'Assisted Check-In',
+      'Evacuation Route',
+      'Settings',
+    ]);
+    expect(items.some((i) => i.label === 'My Sections')).toBe(false);
+    expect(items.some((i) => i.label === 'Emergency Alert')).toBe(false);
+    expect(getMobileNavItems(ROLES.TEACHER)).toHaveLength(4);
+  });
+
+  it('scopes Coordinator nav to exactly 5 items and hides Admin-only setup items', () => {
+    const items = getRoleNavItems(ROLES.COORDINATOR);
+    expect(items.map((i) => i.label)).toEqual([
+      'Drill Dashboard',
+      'Headcount Board',
+      'Drill Reports',
+      'Evacuation Route',
+      'Settings',
+    ]);
+    expect(items.some((i) => i.label === 'Campus Setup')).toBe(false);
+    expect(items.some((i) => i.label === 'Roster Import')).toBe(false);
+    expect(items.some((i) => i.label === 'QR Sheets')).toBe(false);
+    expect(getMobileNavItems(ROLES.COORDINATOR)).toHaveLength(5);
+  });
+
+  it('groups Admin nav into Live Ops, Campus Admin, and Shared without Admin Home, and keeps mobile nav <= 5 items', () => {
+    const sections = getRoleNavSections(ROLES.ADMIN);
+    expect(sections.map((s) => s.label)).toEqual([
+      'Live Ops',
+      'Campus Admin',
+      'Shared',
+    ]);
+    expect(sections[0].items.map((i) => i.label)).toEqual([
+      'Drill Dashboard',
+      'Headcount Board',
+      'Drill Reports',
+    ]);
+    expect(sections[1].items.map((i) => i.label)).toEqual([
+      'Campus Setup',
+      'Roster Import',
+      'QR Sheets',
+    ]);
+    expect(sections[2].items.map((i) => i.label)).toEqual([
+      'Evacuation Route',
+      'Settings',
+    ]);
+
+    const allAdminItems = getRoleNavItems(ROLES.ADMIN);
+    expect(allAdminItems.some((i) => i.label === 'Admin Home')).toBe(false);
+
+    const mobileAdminItems = getMobileNavItems(ROLES.ADMIN);
+    expect(mobileAdminItems.length).toBeLessThanOrEqual(5);
+    expect(mobileAdminItems.map((i) => i.label)).toEqual([
+      'Drill Dashboard',
+      'Headcount Board',
+      'Drill Reports',
+      'Evacuation Route',
+      'Settings',
+    ]);
+  });
+});
+
+describe('Desktop sidebar collapse persistence & accessibility', () => {
+  it('defaults sidebarCollapsed to false and persists changes to localStorage', () => {
+    const storage = createMemoryStorage();
+    expect(readSidebarCollapsed(storage)).toBe(false);
+
+    writeSidebarCollapsed(true, storage);
+    expect(storage.getItem(PREFERENCES_STORAGE_KEYS.SIDEBAR_COLLAPSED)).toBe(
+      'true',
+    );
+    expect(readSidebarCollapsed(storage)).toBe(true);
+
+    writeSidebarCollapsed(false, storage);
+    expect(readSidebarCollapsed(storage)).toBe(false);
+  });
+
+  it('renders expanded vs collapsed SidebarNav with accessible labels, tooltips, and Admin dividers', () => {
+    const expandedHtml = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ['/coordinator/drills'] },
+        createElement(SidebarNav, {
+          role: ROLES.ADMIN,
+          homePath: '/coordinator/drills',
+          userEmail: 'admin@cit.edu',
+          canLogout: true,
+          isLoggingOut: false,
+          onLogout: () => {},
+          collapsed: false,
+          onToggleCollapse: () => {},
+        }),
+      ),
+    );
+    expect(expandedHtml).toContain('lg:w-64');
+    expect(expandedHtml).toContain('aria-label="Collapse sidebar"');
+    expect(expandedHtml).toContain('Live Ops');
+    expect(expandedHtml).toContain('Campus Admin');
+    expect(expandedHtml).toContain('Shared');
+
+    const collapsedHtml = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ['/coordinator/drills'] },
+        createElement(SidebarNav, {
+          role: ROLES.ADMIN,
+          homePath: '/coordinator/drills',
+          userEmail: 'admin@cit.edu',
+          canLogout: true,
+          isLoggingOut: false,
+          onLogout: () => {},
+          collapsed: true,
+          onToggleCollapse: () => {},
+        }),
+      ),
+    );
+    expect(collapsedHtml).toContain('lg:w-20');
+    expect(collapsedHtml).toContain('data-collapsed="true"');
+    expect(collapsedHtml).toContain('aria-label="Expand sidebar"');
+    expect(collapsedHtml).toContain('title="Drill Dashboard"');
+    expect(collapsedHtml).toContain('title="Settings"');
+    expect(collapsedHtml).toContain('min-h-12');
+  });
+});
+
+describe('Settings page, Demo Mode controls gating, and Admin CSV templates', () => {
+  it('defaults showDemoControls to false and persists updates to localStorage', () => {
+    const storage = createMemoryStorage();
+    expect(readShowDemoControls(storage)).toBe(false);
+
+    writeShowDemoControls(true, storage);
+    expect(storage.getItem(PREFERENCES_STORAGE_KEYS.SHOW_DEMO_CONTROLS)).toBe(
+      'true',
+    );
+    expect(readShowDemoControls(storage)).toBe(true);
+  });
+
+  it('hides Demo Mode toggle buttons when showDemoControls is false and shows them when true', () => {
+    const hiddenHeadcount = renderToStaticMarkup(
+      createElement(HeadcountHeaderActions, {
+        useDemoMode: false,
+        showDemoControls: false,
+        drillIdValue: 'test2',
+        onDrillIdChange: () => {},
+        onToggleMode: () => {},
+      }),
+    );
+    expect(hiddenHeadcount).toContain('test2');
+    expect(hiddenHeadcount).not.toContain('Switch to Demo');
+
+    const visibleHeadcount = renderToStaticMarkup(
+      createElement(HeadcountHeaderActions, {
+        useDemoMode: false,
+        showDemoControls: true,
+        drillIdValue: 'test2',
+        onDrillIdChange: () => {},
+        onToggleMode: () => {},
+      }),
+    );
+    expect(visibleHeadcount).toContain('Mode: Live Firestore (Switch to Demo)');
+
+    expect(
+      renderToStaticMarkup(
+        createElement(AssistedHeaderActions, {
+          useDemoMode: false,
+          showDemoControls: false,
+          onToggleMode: () => {},
+        }),
+      ),
+    ).toBe('');
+    expect(
+      renderToStaticMarkup(
+        createElement(AssistedHeaderActions, {
+          useDemoMode: false,
+          showDemoControls: true,
+          onToggleMode: () => {},
+        }),
+      ),
+    ).toContain('Switch to Demo');
+
+    const hiddenCheckIn = renderToStaticMarkup(
+      createElement(CheckInHeaderActions, {
+        useDemoMode: false,
+        showDemoControls: false,
+        onOpenSos: () => {},
+        onToggleMode: () => {},
+      }),
+    );
+    expect(hiddenCheckIn).toContain('SOS');
+    expect(hiddenCheckIn).not.toContain('Switch to Demo');
+
+    expect(
+      renderToStaticMarkup(
+        createElement(SosHeaderActions, {
+          useDemoMode: false,
+          showDemoControls: false,
+          onToggleMode: () => {},
+        }),
+      ),
+    ).toBe('');
+  });
+
+  it('renders Admin-only Templates & Utilities and Campus Admin links inside SettingsPage, and omits Download Sample CSV from Roster Import panels', () => {
+    const prefsValue = {
+      sidebarCollapsed: false,
+      setSidebarCollapsed: () => {},
+      toggleSidebarCollapsed: () => {},
+      showDemoControls: false,
+      setShowDemoControls: () => {},
+    };
+
+    const adminSettingsHtml = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ['/settings'] },
+        createElement(
+          PreferencesContext.Provider,
+          { value: prefsValue },
+          createElement(
+            AuthContext.Provider,
+            {
+              value: {
+                user: {
+                  uid: 'admin-1',
+                  displayName: 'Campus Admin',
+                  email: 'admin@cit.edu',
+                  role: ROLES.ADMIN,
+                  campusId: 'cit-u',
+                },
+                loading: false,
+                logout: () => Promise.resolve(),
+              },
+            },
+            createElement(SettingsPage),
+          ),
+        ),
+      ),
+    );
+
+    expect(adminSettingsHtml).toContain('Show Demo Mode Controls');
+    expect(adminSettingsHtml).not.toContain('Compact Desktop Sidebar');
+    expect(adminSettingsHtml).not.toContain('pref-sidebar-label');
+    expect(adminSettingsHtml).toContain('Templates &amp; Utilities');
+    expect(adminSettingsHtml).toContain('Download Sample Roster CSV');
+    expect(adminSettingsHtml).toContain('Download Sample Schedule CSV');
+    expect(adminSettingsHtml).toMatch(
+      /<section[^>]*lg:hidden[^>]*aria-label="Campus Admin links"/,
+    );
+    expect(adminSettingsHtml).toMatch(
+      /class="shrink-0 lg:hidden"[^>]*><button[^>]*data-logout-trigger="settings-account"/,
+    );
+    expect(adminSettingsHtml).toContain('Campus Setup');
+    expect(adminSettingsHtml).toContain('Roster Import');
+    expect(adminSettingsHtml).toContain('QR Sheets');
+
+    const teacherSettingsHtml = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ['/settings'] },
+        createElement(
+          PreferencesContext.Provider,
+          { value: prefsValue },
+          createElement(
+            AuthContext.Provider,
+            {
+              value: {
+                user: {
+                  uid: 'teacher-1',
+                  displayName: 'Prof. Reyes',
+                  email: 'reyes@cit.edu',
+                  role: ROLES.TEACHER,
+                  campusId: 'cit-u',
+                },
+                loading: false,
+                logout: () => Promise.resolve(),
+              },
+            },
+            createElement(SettingsPage),
+          ),
+        ),
+      ),
+    );
+
+    expect(teacherSettingsHtml).toContain('Show Demo Mode Controls');
+    expect(teacherSettingsHtml).not.toContain('Compact Desktop Sidebar');
+    expect(teacherSettingsHtml).not.toContain('Download Sample Roster CSV');
+    expect(teacherSettingsHtml).not.toContain('Download Sample Schedule CSV');
+    expect(teacherSettingsHtml).not.toContain('Campus Admin links');
+
+    const rosterPanelHtml = renderToStaticMarkup(
+      createElement(RosterCsvPanel, {
+        fileName: '',
+        rows: [],
+        errors: [],
+        status: '',
+        importError: '',
+        isImporting: false,
+        canImport: false,
+        onFileChange: () => {},
+        onImport: () => {},
+      }),
+    );
+    expect(rosterPanelHtml).not.toContain('Download Sample');
+
+    const schedulePanelHtml = renderToStaticMarkup(
+      createElement(ScheduleCsvPanel, {
+        fileName: '',
+        rows: [],
+        errors: [],
+        status: '',
+        importError: '',
+        isImporting: false,
+        canImport: false,
+        onFileChange: () => {},
+        onImport: () => {},
+      }),
+    );
+    expect(schedulePanelHtml).not.toContain('Download Sample');
+  });
+
+  it('caps RosterCsvPanel and ScheduleCsvPanel preview tables at 15 rows with a "Showing X of Y rows" label', () => {
+    const manyRosterRows = Array.from({ length: 25 }, (_, i) => ({
+      studentNo: `2024-${String(i + 1).padStart(4, '0')}`,
+      name: `CSV Student ${String(i + 1).padStart(2, '0')}`,
+      email: `student${i + 1}@cit.edu`,
+      sectionName: 'BSIT-3A',
+    }));
+
+    const rosterPreviewHtml = renderToStaticMarkup(
+      createElement(RosterCsvPanel, {
+        fileName: 'roster.csv',
+        rows: manyRosterRows,
+        errors: [],
+        status: '',
+        importError: '',
+        isImporting: false,
+        canImport: true,
+        onFileChange: () => {},
+        onImport: () => {},
+      }),
+    );
+    expect(rosterPreviewHtml).toContain('Showing 15 of 25 rows');
+    expect(rosterPreviewHtml).toContain('CSV Student 01');
+    expect(rosterPreviewHtml).toContain('CSV Student 15');
+    expect(rosterPreviewHtml).not.toContain('CSV Student 16');
+
+    const manyScheduleRows = Array.from({ length: 22 }, (_, i) => ({
+      sectionName: `SEC-${String(i + 1).padStart(2, '0')}`,
+      day: 'MON',
+      start: '08:00',
+      end: '10:00',
+      roomId: `NGE-${100 + i + 1}`,
+    }));
+
+    const schedulePreviewHtml = renderToStaticMarkup(
+      createElement(ScheduleCsvPanel, {
+        fileName: 'schedules.csv',
+        rows: manyScheduleRows,
+        errors: [],
+        status: '',
+        importError: '',
+        isImporting: false,
+        canImport: true,
+        onFileChange: () => {},
+        onImport: () => {},
+      }),
+    );
+    expect(schedulePreviewHtml).toContain('Showing 15 of 22 rows');
+    expect(schedulePreviewHtml).toContain('SEC-01');
+    expect(schedulePreviewHtml).toContain('SEC-15');
+    expect(schedulePreviewHtml).not.toContain('SEC-16');
+  });
+});

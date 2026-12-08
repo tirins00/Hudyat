@@ -23,9 +23,24 @@ export const PHASE_VIBRATION_PATTERNS = Object.freeze({
   [DRILL_PHASES.ENDED]: VIBRATION_PATTERNS.ENDED,
 });
 
+// ~1.8s repeating alert pulse bursts (paired with ~2.7s pause in repeating loop)
+export const ALERT_PULSE_VIBRATION_PATTERNS = Object.freeze({
+  [DRILL_PHASES.DCH]: Object.freeze([800, 200, 800]),
+  [DRILL_PHASES.EVACUATE]: Object.freeze([350, 130, 350, 130, 350, 130, 360]),
+  [DRILL_PHASES.ENDED]: Object.freeze([600, 200, 600]),
+  ALERT: Object.freeze([800, 200, 800]),
+});
+
 export function getPhaseVibrationPattern(phase) {
   const key = typeof phase === 'string' ? phase.toLowerCase() : '';
   return PHASE_VIBRATION_PATTERNS[key] || VIBRATION_PATTERNS.ALERT;
+}
+
+export function getPhasePulseVibrationPattern(phase) {
+  const key = typeof phase === 'string' ? phase.toLowerCase() : '';
+  return (
+    ALERT_PULSE_VIBRATION_PATTERNS[key] || ALERT_PULSE_VIBRATION_PATTERNS.ALERT
+  );
 }
 
 function getDefaultHaptics() {
@@ -61,6 +76,7 @@ export class VibrationServiceImpl {
     this._navigator = navigatorRef;
     this._haptics = hapticsRef === undefined ? getDefaultHaptics() : hapticsRef;
     this._activeTimers = new Set();
+    this._repeatIntervalId = null;
     this._sequenceId = 0;
   }
 
@@ -70,6 +86,13 @@ export class VibrationServiceImpl {
 
   _hasNavigatorVibrate() {
     return Boolean(this._navigator && typeof this._navigator.vibrate === 'function');
+  }
+
+  _clearRepeatTimer() {
+    if (this._repeatIntervalId !== null) {
+      clearInterval(this._repeatIntervalId);
+      this._repeatIntervalId = null;
+    }
   }
 
   _clearTimers() {
@@ -154,6 +177,29 @@ export class VibrationServiceImpl {
     return this.vibrate(getPhaseVibrationPattern(phase));
   }
 
+  vibrateAlertPulse(phase) {
+    return this.vibrate(getPhasePulseVibrationPattern(phase));
+  }
+
+  startRepeatingPhaseVibration(
+    phase,
+    { pulseMs = 1800, pauseMs = 2700 } = {},
+  ) {
+    if (!this.isSupported()) {
+      return false;
+    }
+
+    this._clearRepeatTimer();
+    const cycleMs = Math.max(500, Number(pulseMs) + Number(pauseMs));
+    this.vibrateAlertPulse(phase);
+
+    this._repeatIntervalId = setInterval(() => {
+      this.vibrateAlertPulse(phase);
+    }, cycleMs);
+
+    return true;
+  }
+
   vibrateAlert(phase = null) {
     if (phase) {
       return this.vibratePhase(phase);
@@ -170,6 +216,7 @@ export class VibrationServiceImpl {
   }
 
   stopVibration() {
+    this._clearRepeatTimer();
     this._clearTimers();
 
     if (this._hasNavigatorVibrate()) {

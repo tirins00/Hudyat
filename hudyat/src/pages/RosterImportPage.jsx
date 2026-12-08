@@ -7,8 +7,6 @@ import ErrorBanner from '../components/ui/ErrorBanner.jsx';
 import PageStack from '../components/ui/PageStack.jsx';
 import { useAuth } from '../routes/authContext.js';
 import {
-  SAMPLE_ROSTER_CSV,
-  SAMPLE_SCHEDULE_CSV,
   importRosterToFirestore,
   importSchedulesToFirestore,
   parseRosterCsv,
@@ -19,18 +17,6 @@ const TABS = Object.freeze({
   ROSTER: 'roster',
   SCHEDULES: 'schedules',
 });
-
-function downloadCsvFile(filename, content) {
-  const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
-  URL.revokeObjectURL(url);
-}
 
 function RosterImportPage() {
   const { user } = useAuth();
@@ -185,9 +171,6 @@ function RosterImportPage() {
             importError={rosterImportError}
             isImporting={isImportingRoster}
             canImport={canImportRoster}
-            onDownloadSample={() =>
-              downloadCsvFile('hudyat-sample-roster.csv', SAMPLE_ROSTER_CSV)
-            }
             onFileChange={handleRosterFileChange}
             onImport={handleImportRoster}
           />
@@ -202,12 +185,6 @@ function RosterImportPage() {
             importError={scheduleImportError}
             isImporting={isImportingSchedules}
             canImport={canImportSchedules}
-            onDownloadSample={() =>
-              downloadCsvFile(
-                'hudyat-sample-schedules.csv',
-                SAMPLE_SCHEDULE_CSV,
-              )
-            }
             onFileChange={handleScheduleFileChange}
             onImport={handleImportSchedules}
           />

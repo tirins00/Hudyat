@@ -3,7 +3,15 @@ import Button from '../ui/Button.jsx';
 /**
  * Header action toggle for AssistedCheckInPage.
  */
-export default function AssistedHeaderActions({ useDemoMode, onToggleMode }) {
+export default function AssistedHeaderActions({
+  useDemoMode,
+  showDemoControls = false,
+  onToggleMode,
+}) {
+  if (!showDemoControls) {
+    return null;
+  }
+
   return (
     <Button variant="primary" onClick={onToggleMode}>
       {useDemoMode

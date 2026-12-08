@@ -5,8 +5,6 @@ import AssistedHeaderActions from '../components/teacher/AssistedHeaderActions.j
 import AssistedLiveContextCard from '../components/teacher/AssistedLiveContextCard.jsx';
 import AssistedRosterTable from '../components/teacher/AssistedRosterTable.jsx';
 import AssistedSearchCard from '../components/teacher/AssistedSearchCard.jsx';
-import PeerCheckInModal from '../components/teacher/PeerCheckInModal.jsx';
-import Button from '../components/ui/Button.jsx';
 import ErrorBanner from '../components/ui/ErrorBanner.jsx';
 import PageStack from '../components/ui/PageStack.jsx';
 import StatusBanner from '../components/ui/StatusBanner.jsx';
@@ -17,6 +15,7 @@ import {
   DEMO_ASSISTED_TEACHER_UID,
   createDemoRoster,
 } from '../data/assistedDemoData.js';
+import { usePreferences } from '../context/preferencesStore.js';
 import { getHeadcountFirestore } from '../firebase/headcountClient.js';
 import { useHudyatSession } from '../routes/useHudyatSession.js';
 import {
@@ -32,8 +31,10 @@ export function AssistedCheckInPage() {
     activeDrillId: campusActiveDrillId,
     firebaseReady,
   } = useHudyatSession();
+  const { showDemoControls } = usePreferences();
   const [demoOverride, setDemoOverride] = useState(null);
-  const useDemoMode = demoOverride ?? (!firebaseReady || !authUser);
+  const useDemoMode =
+    (showDemoControls ? demoOverride : null) ?? (!firebaseReady || !authUser);
 
   const [manualCampusId, setManualCampusId] = useState('');
   const [manualDrillId, setManualDrillId] = useState('');
@@ -49,11 +50,14 @@ export function AssistedCheckInPage() {
     useDemoMode || !authUser || authUser.role !== 'student';
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchPage, setSearchPage] = useState(1);
   const [actionError, setActionError] = useState(null);
   const [actionNotice, setActionNotice] = useState(null);
 
-  const [isPeerModalOpen, setIsPeerModalOpen] = useState(false);
-  const [peerSearchQuery, setPeerSearchQuery] = useState('');
+  const handleSearchChange = (nextValue) => {
+    setSearchQuery(nextValue);
+    setSearchPage(1);
+  };
 
   const [liveUsers, setLiveUsers] = useState([]);
   const [liveNodes, setLiveNodes] = useState([]);
@@ -178,27 +182,18 @@ export function AssistedCheckInPage() {
     [activeUsers],
   );
 
-  const filteredStudents = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return students;
-    return students.filter(
-      (s) =>
-        s.displayName.toLowerCase().includes(q) ||
-        (s.studentNumber ?? '').toLowerCase().includes(q),
-    );
-  }, [students, searchQuery]);
+  const trimmedSearchQuery = searchQuery.trim();
+  const hasSearchQuery = trimmedSearchQuery.length > 0;
 
-  const peerCandidateStudents = useMemo(() => {
-    const q = peerSearchQuery.trim().toLowerCase();
+  const filteredStudents = useMemo(() => {
+    if (!hasSearchQuery) return [];
+    const q = trimmedSearchQuery.toLowerCase();
     return students.filter((s) => {
-      if (checkInByStudent.has(s.uid)) return false;
-      if (!q) return true;
-      return (
-        s.displayName.toLowerCase().includes(q) ||
-        (s.studentNumber ?? '').toLowerCase().includes(q)
-      );
+      const name = String(s.displayName ?? '').toLowerCase();
+      const num = String(s.studentNumber ?? s.studentNo ?? '').toLowerCase();
+      return name.includes(q) || num.includes(q);
     });
-  }, [students, checkInByStudent, peerSearchQuery]);
+  }, [students, hasSearchQuery, trimmedSearchQuery]);
 
   const handleMarkPresent = async (student) => {
     setActionError(null);
@@ -246,8 +241,6 @@ export function AssistedCheckInPage() {
     setActionNotice(null);
     try {
       await peerService.peerCheckIn(student.uid);
-      setIsPeerModalOpen(false);
-      setPeerSearchQuery('');
       setActionNotice(
         `Peer check-in submitted for ${student.displayName} (Pending teacher verification).`,
       );
@@ -265,6 +258,7 @@ export function AssistedCheckInPage() {
       actions={
         <AssistedHeaderActions
           useDemoMode={useDemoMode}
+          showDemoControls={showDemoControls}
           onToggleMode={() => {
             setActionError(null);
             setActionNotice(null);
@@ -274,7 +268,7 @@ export function AssistedCheckInPage() {
       }
     >
       <PageStack gap="lg">
-        {!useDemoMode && (
+        {!useDemoMode && showDemoControls && (
           <AssistedLiveContextCard
             campusIdValue={
               manualCampusId || authUser?.campusId || DEMO_ASSISTED_CAMPUS_ID
@@ -289,7 +283,7 @@ export function AssistedCheckInPage() {
           />
         )}
 
-        <AssistedSearchCard value={searchQuery} onChange={setSearchQuery} />
+        <AssistedSearchCard value={searchQuery} onChange={handleSearchChange} />
 
         <StatusBanner tone="success" message={actionNotice} />
 
@@ -297,30 +291,15 @@ export function AssistedCheckInPage() {
 
         <AssistedRosterTable
           students={filteredStudents}
+          hasSearchQuery={hasSearchQuery}
+          page={searchPage}
+          onPageChange={setSearchPage}
           checkInByStudent={checkInByStudent}
           canVerifyOrMarkPresent={canVerifyOrMarkPresent}
           onMarkPresent={handleMarkPresent}
           onSubmitPeerCheckIn={handleSubmitPeerCheckIn}
           onConfirmPeer={handleConfirmPeer}
           onRejectPeer={handleRejectPeer}
-        />
-
-        <Button
-          variant="primary"
-          fullWidth
-          onClick={() => setIsPeerModalOpen(true)}
-          className="min-h-14 text-base"
-        >
-          Check in a classmate
-        </Button>
-
-        <PeerCheckInModal
-          open={isPeerModalOpen}
-          onClose={() => setIsPeerModalOpen(false)}
-          searchQuery={peerSearchQuery}
-          onSearchChange={setPeerSearchQuery}
-          candidates={peerCandidateStudents}
-          onSubmitPeer={handleSubmitPeerCheckIn}
         />
       </PageStack>
     </AppShell>

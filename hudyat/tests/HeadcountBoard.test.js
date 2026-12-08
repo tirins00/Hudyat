@@ -1,5 +1,6 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
 import { Timestamp } from 'firebase/firestore';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,14 +9,19 @@ const {
   mockOrderBy,
   mockQuery,
   mockOnSnapshot,
+  mockUseHudyatSession,
 } = vi.hoisted(() => ({
   mockCollection: vi.fn((...args) => ({ path: args.slice(1).join('/') })),
   mockOrderBy: vi.fn((...args) => ({ orderByArgs: args })),
   mockQuery: vi.fn((...args) => ({ queryArgs: args })),
   mockOnSnapshot: vi.fn(),
+  mockUseHudyatSession: vi.fn(),
 }));
 
-vi.mock('../src/firebase/config.js', () => ({ db: {} }));
+vi.mock('../src/firebase/config.js', () => ({ auth: {}, db: {} }));
+vi.mock('../src/routes/useHudyatSession.js', () => ({
+  useHudyatSession: () => mockUseHudyatSession(),
+}));
 
 vi.mock('firebase/firestore', async (importOriginal) => {
   const actual = await importOriginal();
@@ -29,8 +35,13 @@ vi.mock('firebase/firestore', async (importOriginal) => {
 });
 
 import HeadcountGroupTable from '../src/components/teacher/HeadcountGroupTable.jsx';
+import HeadcountMissingTable from '../src/components/teacher/HeadcountMissingTable.jsx';
 import HeadcountRosterTable from '../src/components/teacher/HeadcountRosterTable.jsx';
+import HeadcountSosAlertList from '../src/components/teacher/HeadcountSosAlertList.jsx';
 import HeadcountSummaryCards from '../src/components/teacher/HeadcountSummaryCards.jsx';
+import { PreferencesContext } from '../src/context/preferencesStore.js';
+import HeadcountBoard from '../src/pages/HeadcountBoard.jsx';
+import { AuthContext } from '../src/routes/authContext.js';
 import {
   createDrillService,
   createFirestoreDrillStore,
@@ -41,12 +52,13 @@ import {
   HeadcountService,
   NOT_IN_CLASS_GROUP,
   ROSTER_STATUSES,
+  buildTeacherStandbyRoster,
   filterExpectedEntriesByTeacherScope,
   isAssemblyDeadlinePassed,
   resolveHeadcountDrillSelection,
   subscribeActiveHeadcountDrill,
 } from '../src/services/HeadcountService.js';
-import { DRILL_PHASES } from '../src/types/models.js';
+import { DRILL_PHASES, ROLES } from '../src/types/models.js';
 
 describe('HeadcountBoard active drill auto-selection', () => {
   beforeEach(() => {
@@ -597,5 +609,237 @@ describe('HeadcountBoard deadline-gated missing counts, teacher scoping, and liv
     expect(postRosterHtml).toContain('2024-00104');
     expect(postRosterHtml).toContain('MISSING');
     expect(postRosterHtml).toContain('Late');
+  });
+});
+
+function renderHeadcountPage({
+  user,
+  firebaseReady = true,
+  activeDrillId = null,
+  route = '/headcount',
+}) {
+  mockUseHudyatSession.mockReturnValue({
+    authUser: user,
+    activeDrillId,
+    firebaseReady,
+  });
+
+  return renderToStaticMarkup(
+    createElement(
+      MemoryRouter,
+      { initialEntries: [route] },
+      createElement(
+        PreferencesContext.Provider,
+        {
+          value: {
+            sidebarCollapsed: false,
+            setSidebarCollapsed: () => {},
+            toggleSidebarCollapsed: () => {},
+            showDemoControls: false,
+            setShowDemoControls: () => {},
+          },
+        },
+        createElement(
+          AuthContext.Provider,
+          {
+            value: {
+              user,
+              loading: false,
+              logout: () => Promise.resolve(),
+            },
+          },
+          createElement(HeadcountBoard),
+        ),
+      ),
+    ),
+  );
+}
+
+describe('Role-focused Headcount Board & table pagination', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('locks Teacher Headcount Board to assigned sections without scope toggle and shows "No active drill" standby copy', () => {
+    const teacher = {
+      uid: 'teacher-1',
+      displayName: 'Ms. Reyes',
+      email: 'reyes@cit.edu',
+      role: ROLES.TEACHER,
+      campusId: 'cit-u',
+    };
+
+    // Standby (Live mode, no active drill)
+    const standbyHtml = renderHeadcountPage({
+      user: teacher,
+      firebaseReady: true,
+      activeDrillId: null,
+      route: '/teacher/headcount',
+    });
+
+    expect(standbyHtml).not.toContain('All Campus');
+    expect(standbyHtml).not.toContain('Switch between My Sections and All Campus');
+    expect(standbyHtml).not.toContain(
+      'No expected entries found in your assigned sections for this drill',
+    );
+    expect(standbyHtml).toContain('No active drill');
+    expect(standbyHtml).toContain('Assigned Section Roster');
+
+    // Active drill (Demo mode) still locks teacher to assigned sections without scope toggle
+    const activeTeacherHtml = renderHeadcountPage({
+      user: teacher,
+      firebaseReady: false,
+      activeDrillId: null,
+      route: '/teacher/headcount',
+    });
+
+    expect(activeTeacherHtml).not.toContain('All Campus');
+    expect(activeTeacherHtml).not.toContain(
+      'Switch between My Sections and All Campus',
+    );
+    expect(activeTeacherHtml).toContain('IT332-G2');
+    expect(activeTeacherHtml).not.toContain('IT332-G1');
+    expect(activeTeacherHtml).toContain('Student Roster');
+    expect(activeTeacherHtml).toContain('aria-label="Search student roster"');
+  });
+
+  it('builds a Teacher standby section roster strictly from sections assigned to teacherUid', () => {
+    const standby = buildTeacherStandbyRoster({
+      teacherUid: 'teacher-1',
+      sections: [
+        { id: 'sec-a', code: 'BSIT-3A', teacherUid: 'teacher-1' },
+        { id: 'sec-b', code: 'BSIT-3B', teacherUid: 'teacher-2' },
+      ],
+      enrollments: [
+        { id: 'e1', sectionId: 'sec-a', studentUid: 'stu-1' },
+        { id: 'e2', sectionId: 'sec-a', studentUid: 'stu-2' },
+        { id: 'e3', sectionId: 'sec-b', studentUid: 'stu-3' },
+      ],
+      users: [
+        { uid: 'stu-1', displayName: 'Ana Cruz', studentNo: '2024-0001', role: 'student', active: true },
+        { uid: 'stu-2', displayName: 'Ben Lim', studentNo: '2024-0002', role: 'student', active: true },
+        { uid: 'stu-3', displayName: 'Cara Tan', studentNo: '2024-0003', role: 'student', active: true },
+      ],
+    });
+
+    expect(standby.assignedSections).toHaveLength(1);
+    expect(standby.groupCounts.map((g) => g.group)).toEqual(['BSIT-3A']);
+    expect(standby.rosterRows.map((r) => r.displayName)).toEqual([
+      'Ana Cruz',
+      'Ben Lim',
+    ]);
+    expect(standby.rosterRows.every((r) => r.status === ROSTER_STATUSES.STANDBY)).toBe(true);
+  });
+
+  it('omits the full Student Roster table and per-class filter tabs on Admin and Coordinator Headcount views', () => {
+    for (const role of [ROLES.ADMIN, ROLES.COORDINATOR]) {
+      const html = renderHeadcountPage({
+        user: {
+          uid: `${role}-1`,
+          displayName: `${role} user`,
+          email: `${role}@cit.edu`,
+          role,
+          campusId: 'cit-u',
+        },
+        firebaseReady: false,
+        route: '/headcount',
+      });
+
+      // Keeps KPI summary cards, GROUP summary table, and Missing exception table
+      expect(html).toContain('aria-label="Headcount summary"');
+      expect(html).toContain('aria-label="Headcount by group"');
+      expect(html).toContain('aria-label="Missing students list"');
+      expect(html).toContain('IT332-G1');
+      expect(html).toContain('IT332-G2');
+
+      // Removes full Student Roster table & per-class filter tabs
+      expect(html).not.toContain('aria-label="Live student roster"');
+      expect(html).not.toContain('Student Roster');
+      expect(html).not.toContain('Filter student roster by section');
+      expect(html).not.toContain('Switch between My Sections and All Campus');
+    }
+  });
+
+  it('paginates HeadcountRosterTable, HeadcountMissingTable, and HeadcountSosAlertList at 15 rows per page and supports quick search', () => {
+    const manyRosterRows = Array.from({ length: 18 }, (_, i) => ({
+      studentUid: `stu-${i + 1}`,
+      displayName: `Roster Student ${String(i + 1).padStart(2, '0')}`,
+      studentNo: `2024-${String(i + 1).padStart(4, '0')}`,
+      groupKey: 'sec-a',
+      group: 'BSIT-3A',
+      displayLabel: 'BSIT-3A',
+      status: ROSTER_STATUSES.UNACCOUNTED,
+      late: false,
+    }));
+
+    const rosterPage1 = renderToStaticMarkup(
+      createElement(HeadcountRosterTable, {
+        rosterRows: manyRosterRows,
+        page: 1,
+      }),
+    );
+    expect(rosterPage1).toContain('aria-label="Search student roster"');
+    expect(rosterPage1).toContain('Roster Student 01');
+    expect(rosterPage1).toContain('Roster Student 15');
+    expect(rosterPage1).not.toContain('Roster Student 16');
+    expect(rosterPage1).toContain('Page 1 of 2');
+
+    const rosterFiltered = renderToStaticMarkup(
+      createElement(HeadcountRosterTable, {
+        rosterRows: manyRosterRows,
+        searchQuery: 'Roster Student 18',
+      }),
+    );
+    expect(rosterFiltered).toContain('Roster Student 18');
+    expect(rosterFiltered).not.toContain('Roster Student 01');
+
+    const manyMissingRows = Array.from({ length: 18 }, (_, i) => ({
+      studentUid: `miss-${i + 1}`,
+      studentName: `Missing Student ${String(i + 1).padStart(2, '0')}`,
+      expectedRoomLabel: 'ENG 401',
+      lastZoneLabel: 'Stairway A',
+      alertedName: '—',
+      pendingPeerCheckIn: false,
+    }));
+
+    const missingPage1 = renderToStaticMarkup(
+      createElement(HeadcountMissingTable, {
+        isDeadlinePassed: true,
+        deadlineMs: 1_700_000_000_000,
+        missingRows: manyMissingRows,
+        onAlertNearest: () => {},
+        page: 1,
+      }),
+    );
+    expect(missingPage1).toContain('Missing Student 01');
+    expect(missingPage1).toContain('Missing Student 15');
+    expect(missingPage1).not.toContain('Missing Student 16');
+    expect(missingPage1).toContain('Showing 1–15 of 18 missing students');
+
+    const manySosAlerts = Array.from({ length: 18 }, (_, i) => ({
+      id: `sos-${i + 1}`,
+      uid: `stu-${i + 1}`,
+      status: 'active',
+      message: `Emergency Alert ${String(i + 1).padStart(2, '0')}`,
+      zoneLabel: 'Stairway A',
+      createdAt: Timestamp.fromMillis(1_700_000_000_000 + i * 1000),
+    }));
+
+    const sosPage1 = renderToStaticMarkup(
+      createElement(HeadcountSosAlertList, {
+        incomingSosAlerts: manySosAlerts,
+        resolvedSosCount: 0,
+        activeUsersList: [],
+        activeNodesList: [],
+        activeResponsesList: [],
+        onAcknowledgeSos: () => {},
+        onResolveSos: () => {},
+        page: 1,
+      }),
+    );
+    expect(sosPage1).toContain('Emergency Alert 01');
+    expect(sosPage1).toContain('Emergency Alert 15');
+    expect(sosPage1).not.toContain('Emergency Alert 16');
+    expect(sosPage1).toContain('Showing 1–15 of 18 SOS alerts');
   });
 });

@@ -1,5 +1,7 @@
-import { useContext, useState } from 'react';
+import { useCallback, useContext } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { usePreferences } from '../context/preferencesStore.js';
+import { useLogoutConfirm } from '../hooks/useLogoutConfirm.js';
 import { AuthContext } from '../routes/authContext.js';
 import { getRoleHomePath } from '../services/AuthService.js';
 import { ROLES } from '../types/models.js';
@@ -7,11 +9,12 @@ import { ActiveDrillBannerContext } from './layout/ActiveDrillContext.js';
 import { ROLE_LABELS } from './layout/NavConfig.js';
 import MobileBottomNav from './layout/MobileBottomNav.jsx';
 import SidebarNav from './layout/SidebarNav.jsx';
+import LogoutConfirmModal from './ui/LogoutConfirmModal.jsx';
 
 /**
  * Unified responsive layout shell shared by all authenticated Student, Teacher,
  * Coordinator, and Admin pages.
- * - Desktop (`lg:` and up): Fixed left `SidebarNav` (`w-64`, dark slate).
+ * - Desktop (`lg:` and up): Fixed left collapsible `SidebarNav` (`w-64` / `w-20`, dark slate).
  * - Mobile (`< lg` / Capacitor Android): Sticky top header + fixed `MobileBottomNav`.
  * - Active drill alert banner stacks cleanly below the sticky mobile header.
  */
@@ -24,29 +27,30 @@ function AppShell({
 }) {
   const authCtx = useContext(AuthContext);
   const activeDrillBanner = useContext(ActiveDrillBannerContext);
+  const { sidebarCollapsed, toggleSidebarCollapsed } = usePreferences();
   const user = authCtx?.user ?? null;
   const logout = authCtx?.logout ?? null;
 
   const navigate = useNavigate();
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const handleLoggedOut = useCallback(() => {
+    navigate('/login', { replace: true });
+  }, [navigate]);
+
+  const {
+    isOpen: isLogoutModalOpen,
+    isLoggingOut,
+    requestLogout: handleRequestLogout,
+    cancelLogout: handleCancelLogout,
+    confirmLogout: handleConfirmLogout,
+  } = useLogoutConfirm({
+    logout,
+    onLoggedOut: handleLoggedOut,
+  });
 
   const role = user?.role || ROLES.STUDENT;
   const roleBadge = ROLE_LABELS[role] || String(role).toUpperCase();
   const homePath = user ? getRoleHomePath(role) : '/';
   const userEmail = user?.email || user?.displayName || null;
-
-  async function handleLogout() {
-    if (!logout) {
-      return;
-    }
-    setIsLoggingOut(true);
-    try {
-      await logout();
-      navigate('/login', { replace: true });
-    } finally {
-      setIsLoggingOut(false);
-    }
-  }
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-950 print:block print:bg-white">
@@ -56,10 +60,16 @@ function AppShell({
         userEmail={userEmail}
         canLogout={Boolean(user && logout)}
         isLoggingOut={isLoggingOut}
-        onLogout={handleLogout}
+        onLogout={handleRequestLogout}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={toggleSidebarCollapsed}
       />
 
-      <div className="flex min-h-screen flex-col lg:pl-64 print:pl-0">
+      <div
+        className={`flex min-h-screen flex-col transition-[padding] duration-200 print:pl-0 ${
+          sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-64'
+        }`}
+      >
         {/* Mobile Sticky Top Header (< lg) */}
         <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-4 backdrop-blur-sm lg:hidden print:hidden">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -91,16 +101,6 @@ function AppShell({
                 {roleBadge}
               </span>
             )}
-            {user && logout && (
-              <button
-                type="button"
-                onClick={handleLogout}
-                disabled={isLoggingOut}
-                className="hudyat-btn hudyat-btn-ghost hudyat-btn-sm"
-              >
-                {isLoggingOut ? 'Logging out…' : 'Log out'}
-              </button>
-            )}
           </div>
         </header>
 
@@ -126,12 +126,24 @@ function AppShell({
                 <span>ACTIVE DRILL: {activeDrillBanner.phaseLabel}</span>
               </div>
 
-              <Link
-                to="/student/alert"
-                className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-white/80 bg-slate-950 px-4 py-2 text-xs sm:text-sm font-extrabold text-white transition-colors hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-              >
-                ACTIVE DRILL — Return to Alert
-              </Link>
+              <div className="flex flex-wrap items-center gap-2">
+                {activeDrillBanner.alertActive && activeDrillBanner.onStopAlert && (
+                  <button
+                    type="button"
+                    onClick={activeDrillBanner.onStopAlert}
+                    className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-white/80 bg-white px-4 py-2 text-xs sm:text-sm font-extrabold text-slate-950 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white cursor-pointer"
+                  >
+                    Stop Alert / Silence
+                  </button>
+                )}
+
+                <Link
+                  to="/student/alert"
+                  className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-white/80 bg-slate-950 px-4 py-2 text-xs sm:text-sm font-extrabold text-white transition-colors hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                >
+                  ACTIVE DRILL — Return to Alert
+                </Link>
+              </div>
             </div>
           </div>
         )}
@@ -167,6 +179,14 @@ function AppShell({
       </div>
 
       <MobileBottomNav role={role} />
+
+      <LogoutConfirmModal
+        open={isLogoutModalOpen}
+        onCancel={handleCancelLogout}
+        onConfirm={handleConfirmLogout}
+        isLoggingOut={isLoggingOut}
+        userEmail={userEmail}
+      />
     </div>
   );
 }

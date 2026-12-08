@@ -11,6 +11,11 @@ import { DRILL_PHASES } from '../types/models.js';
 const RAMP_SEC = 0.015; // 15ms linear fade-in and fade-out to prevent clicks/distortion
 const SCHEDULE_LOOKAHEAD_SEC = 0.02;
 
+export const ALERT_PULSE_DURATION_MS = 1800;
+export const ALERT_PAUSE_DURATION_MS = 2700;
+export const ALERT_REPEAT_CYCLE_MS =
+  ALERT_PULSE_DURATION_MS + ALERT_PAUSE_DURATION_MS;
+
 function getDefaultAudioContextCtor() {
   if (typeof window === 'undefined') {
     return null;
@@ -28,6 +33,7 @@ export class SoundServiceImpl {
     this._muteListeners = new Set();
     this._activeNodes = new Set();
     this._activeTimers = new Set();
+    this._repeatIntervalId = null;
     this._playRequestId = 0;
   }
 
@@ -117,14 +123,7 @@ export class SoundServiceImpl {
     }
   }
 
-  stopAlertSound() {
-    this._playRequestId += 1;
-
-    for (const timerId of this._activeTimers) {
-      clearTimeout(timerId);
-    }
-    this._activeTimers.clear();
-
+  _stopActiveNodes() {
     for (const entry of this._activeNodes) {
       try {
         if (entry.osc && typeof entry.osc.stop === 'function') {
@@ -149,6 +148,22 @@ export class SoundServiceImpl {
       }
     }
     this._activeNodes.clear();
+  }
+
+  stopAlertSound() {
+    this._playRequestId += 1;
+
+    if (this._repeatIntervalId !== null) {
+      clearInterval(this._repeatIntervalId);
+      this._repeatIntervalId = null;
+    }
+
+    for (const timerId of this._activeTimers) {
+      clearTimeout(timerId);
+    }
+    this._activeTimers.clear();
+
+    this._stopActiveNodes();
   }
 
   _scheduleTone(ctx, { type = 'sine', frequency = 440, startTime, duration, peakGain = 0.2 }) {
@@ -268,6 +283,147 @@ export class SoundServiceImpl {
         peakGain: 0.1,
       });
     }
+  }
+
+  _schedulePulsePattern(ctx, phase, baseTime) {
+    const normalized = typeof phase === 'string' ? phase.toLowerCase() : DRILL_PHASES.DCH;
+
+    if (normalized === DRILL_PHASES.EVACUATE) {
+      // 1.8s urgent alternating two-tone siren burst (960 Hz / 640 Hz):
+      // 3x (0.35s on + 0.13s gap) + 0.36s = 1.80s
+      const pulseDurations = [0.35, 0.35, 0.35, 0.36];
+      const gapDur = 0.13;
+      let offset = 0;
+      for (const dur of pulseDurations) {
+        const halfDur = dur / 2;
+        this._scheduleTone(ctx, {
+          type: 'sawtooth',
+          frequency: 960,
+          startTime: baseTime + offset,
+          duration: halfDur,
+          peakGain: 0.18,
+        });
+        this._scheduleTone(ctx, {
+          type: 'sawtooth',
+          frequency: 640,
+          startTime: baseTime + offset + halfDur,
+          duration: halfDur,
+          peakGain: 0.18,
+        });
+        offset += dur + gapDur;
+      }
+      return;
+    }
+
+    if (normalized === DRILL_PHASES.ENDED) {
+      // Single ascending "All Clear" phrase (1.2s)
+      const phraseNotes = [
+        { freq: 523.25, offset: 0, dur: 0.35 },
+        { freq: 659.25, offset: 0.32, dur: 0.35 },
+        { freq: 783.99, offset: 0.64, dur: 0.56 },
+      ];
+      phraseNotes.forEach((note) => {
+        this._scheduleTone(ctx, {
+          type: 'sine',
+          frequency: note.freq,
+          startTime: baseTime + note.offset,
+          duration: note.dur,
+          peakGain: 0.18,
+        });
+      });
+      return;
+    }
+
+    // Default / DCH (Drop, Cover & Hold): 1.8s burst (0.8s on, 0.2s gap, 0.8s on)
+    const pulseOffsets = [0, 1.0];
+    for (const offset of pulseOffsets) {
+      const start = baseTime + offset;
+      this._scheduleTone(ctx, {
+        type: 'square',
+        frequency: 820,
+        startTime: start,
+        duration: 0.8,
+        peakGain: 0.15,
+      });
+      this._scheduleTone(ctx, {
+        type: 'triangle',
+        frequency: 615,
+        startTime: start,
+        duration: 0.8,
+        peakGain: 0.1,
+      });
+    }
+  }
+
+  /**
+   * Plays a single ~1.8s alert pulse burst. Gracefully returns `false` without
+   * throwing if muted, unsupported, or blocked by browser autoplay policy.
+   */
+  async playAlertPulse(phase) {
+    if (this._muted) {
+      return false;
+    }
+
+    const ctx = this._ensureContext();
+    if (!ctx) {
+      return false;
+    }
+
+    this._stopActiveNodes();
+    this._playRequestId += 1;
+    const requestId = this._playRequestId;
+
+    try {
+      if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+        await ctx.resume();
+      }
+
+      if (
+        requestId !== this._playRequestId ||
+        this._muted ||
+        ctx.state === 'suspended'
+      ) {
+        return false;
+      }
+
+      const now = typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
+      const baseTime = now + SCHEDULE_LOOKAHEAD_SEC;
+      this._schedulePulsePattern(ctx, phase, baseTime);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Starts a repeating intermittent pulse-pause-repeat audio pattern
+   * (~1.8s pulse followed by ~2.7s silence) until `stopAlertSound()` is called.
+   */
+  startRepeatingAlertSound(
+    phase,
+    {
+      pulseMs = ALERT_PULSE_DURATION_MS,
+      pauseMs = ALERT_PAUSE_DURATION_MS,
+    } = {},
+  ) {
+    this.stopAlertSound();
+
+    if (!this.isSupported()) {
+      return false;
+    }
+
+    const cycleMs = Math.max(500, Number(pulseMs) + Number(pauseMs));
+    if (!this._muted) {
+      void this.playAlertPulse(phase);
+    }
+
+    this._repeatIntervalId = setInterval(() => {
+      if (!this._muted) {
+        void this.playAlertPulse(phase);
+      }
+    }, cycleMs);
+
+    return true;
   }
 
   async playPhaseAlertSound(phase) {

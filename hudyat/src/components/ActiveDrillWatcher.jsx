@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -9,10 +9,9 @@ import {
   findActiveDrillForCampus,
   getDrillPhaseEventKey,
 } from '../services/AlertCoordinator.js';
+import { DrillAlertLoop } from '../services/AlertLoopService.js';
 import { DrillService } from '../services/DrillService.js';
 import { LocalNotificationService } from '../services/LocalNotificationService.js';
-import { SoundService } from '../services/SoundService.js';
-import { VibrationService } from '../services/VibrationService.js';
 import { DRILL_PHASES, ROLES } from '../types/models.js';
 
 const PHASE_BANNER_LABELS = Object.freeze({
@@ -38,8 +37,7 @@ function isNativeApp() {
 
 export default function ActiveDrillWatcher({
   drillService = DrillService,
-  vibrationService = VibrationService,
-  soundService = SoundService,
+  alertLoop = DrillAlertLoop,
   localNotificationService = LocalNotificationService,
   capacitorApp = CapacitorApp,
   children,
@@ -49,6 +47,9 @@ export default function ActiveDrillWatcher({
   const location = useLocation();
   const [drills, setDrills] = useState([]);
   const [foregroundResumeTick, setForegroundResumeTick] = useState(0);
+  const [alertLoopActive, setAlertLoopActive] = useState(() =>
+    alertLoop.isActive(),
+  );
 
   const isStudent = !loading && user?.role === ROLES.STUDENT;
   const campusId = user?.campusId || 'cit-u';
@@ -60,6 +61,21 @@ export default function ActiveDrillWatcher({
   const lastNotifiedKeyRef = useRef(null);
   const lastRedirectedKeyRef = useRef(null);
   const trackedActiveDrillIdRef = useRef(null);
+
+  // Sync repeating alert loop state and guarantee full cleanup on unmount.
+  useEffect(() => {
+    const unsubscribe = alertLoop.subscribe((state) => {
+      setAlertLoopActive(state.active);
+    });
+    return () => {
+      unsubscribe();
+      alertLoop.stop({ silenceCurrentKey: false });
+    };
+  }, [alertLoop]);
+
+  const handleStopAlert = useCallback(() => {
+    alertLoop.stop({ silenceCurrentKey: true });
+  }, [alertLoop]);
 
   // Initialize native local notifications & listen for notification tap actions.
   useEffect(() => {
@@ -159,13 +175,14 @@ export default function ActiveDrillWatcher({
       lastNotifiedKeyRef.current = null;
       lastRedirectedKeyRef.current = null;
       trackedActiveDrillIdRef.current = null;
+      alertLoop.stop({ silenceCurrentKey: false });
       return undefined;
     }
 
     return drillService.subscribeToDrills((list) => {
       setDrills(Array.isArray(list) ? list : []);
     });
-  }, [isStudent, drillService]);
+  }, [isStudent, drillService, alertLoop]);
 
   const activeDrill = isStudent
     ? findActiveDrillForCampus(drills, campusId)
@@ -199,8 +216,7 @@ export default function ActiveDrillWatcher({
           if (lastAlertedKeyRef.current !== eventKey) {
             lastAlertedKeyRef.current = eventKey;
             if (claimPhaseAlertTrigger(eventKey)) {
-              vibrationService.vibratePhase(activeDrill.phase);
-              soundService.playPhaseAlertSound(activeDrill.phase);
+              alertLoop.start({ phase: activeDrill.phase, eventKey });
             }
           }
           return;
@@ -217,8 +233,7 @@ export default function ActiveDrillWatcher({
             alreadyClaimedWhileBackgrounded ||
             claimPhaseAlertTrigger(eventKey)
           ) {
-            vibrationService.vibratePhase(activeDrill.phase);
-            soundService.playPhaseAlertSound(activeDrill.phase);
+            alertLoop.start({ phase: activeDrill.phase, eventKey });
           }
         }
 
@@ -238,7 +253,9 @@ export default function ActiveDrillWatcher({
       return;
     }
 
-    // If a previously active drill just transitioned to ENDED, fire the All Clear cues once.
+    // No active drill (standby or transitioned to ENDED): immediately stop repeating alerts.
+    alertLoop.stop({ silenceCurrentKey: false });
+
     const previousDrillId = trackedActiveDrillIdRef.current;
     if (previousDrillId) {
       const endedDrill = drills.find(
@@ -246,26 +263,13 @@ export default function ActiveDrillWatcher({
       );
       if (endedDrill) {
         const endedKey = getDrillPhaseEventKey(endedDrill);
-        if (endedKey) {
-          if (isBackgrounded && lastNotifiedKeyRef.current !== endedKey) {
-            lastNotifiedKeyRef.current = endedKey;
-            void localNotificationService.sendPhaseLocalNotification({
-              drillId: endedDrill.id,
-              phase: DRILL_PHASES.ENDED,
-              title: endedDrill.title,
-            });
-          }
-
-          if (lastAlertedKeyRef.current !== endedKey) {
-            lastAlertedKeyRef.current = endedKey;
-            if (!isBackgrounded) {
-              lastForegroundAlertedKeyRef.current = endedKey;
-            }
-            if (claimPhaseAlertTrigger(endedKey)) {
-              vibrationService.vibratePhase(DRILL_PHASES.ENDED);
-              soundService.playPhaseAlertSound(DRILL_PHASES.ENDED);
-            }
-          }
+        if (endedKey && isBackgrounded && lastNotifiedKeyRef.current !== endedKey) {
+          lastNotifiedKeyRef.current = endedKey;
+          void localNotificationService.sendPhaseLocalNotification({
+            drillId: endedDrill.id,
+            phase: DRILL_PHASES.ENDED,
+            title: endedDrill.title,
+          });
         }
       }
       trackedActiveDrillIdRef.current = null;
@@ -277,8 +281,7 @@ export default function ActiveDrillWatcher({
     onAlertPage,
     foregroundResumeTick,
     navigate,
-    vibrationService,
-    soundService,
+    alertLoop,
     localNotificationService,
   ]);
 
@@ -293,8 +296,10 @@ export default function ActiveDrillWatcher({
       phase: activeDrill.phase,
       phaseLabel,
       isEvacuate: activeDrill.phase === DRILL_PHASES.EVACUATE,
+      alertActive: alertLoopActive,
+      onStopAlert: handleStopAlert,
     };
-  }, [isStudent, activeDrill, onAlertPage]);
+  }, [isStudent, activeDrill, onAlertPage, alertLoopActive, handleStopAlert]);
 
   // When wrapping routes, expose banner state via context so AppShell stacks it
   // cleanly below the sticky top bar and beside the desktop sidebar.

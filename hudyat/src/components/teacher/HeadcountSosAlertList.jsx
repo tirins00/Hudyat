@@ -1,20 +1,31 @@
+import { useState } from 'react';
+import { DEFAULT_PAGE_SIZE, paginateItems } from '../../utils/pagination.js';
 import Button from '../ui/Button.jsx';
 import Card from '../ui/Card.jsx';
+import PaginationBar from '../ui/PaginationBar.jsx';
 import StatusBadge from '../ui/StatusBadge.jsx';
 
 /**
- * Active incoming SOS alert cards for coordinators and teachers on HeadcountBoard.
+ * Active incoming SOS alert cards for coordinators and teachers on
+ * HeadcountBoard, paginated whenever more than 15 active alerts exist.
  */
 export default function HeadcountSosAlertList({
-  incomingSosAlerts,
-  resolvedSosCount,
+  incomingSosAlerts = [],
+  resolvedSosCount = 0,
   sosActionError,
-  activeUsersList,
-  activeNodesList,
-  activeResponsesList,
+  activeUsersList = [],
+  activeNodesList = [],
+  activeResponsesList = [],
   onAcknowledgeSos,
   onResolveSos,
+  pageSize = DEFAULT_PAGE_SIZE,
+  page: controlledPage,
+  onPageChange,
 }) {
+  const [uncontrolledPage, setUncontrolledPage] = useState(1);
+  const currentPageInput = controlledPage ?? uncontrolledPage;
+  const handlePageChange = onPageChange ?? setUncontrolledPage;
+
   if (
     incomingSosAlerts.length === 0 &&
     resolvedSosCount === 0 &&
@@ -22,6 +33,8 @@ export default function HeadcountSosAlertList({
   ) {
     return null;
   }
+
+  const pagination = paginateItems(incomingSosAlerts, currentPageInput, pageSize);
 
   return (
     <section aria-label="Incoming SOS alerts" className="space-y-3">
@@ -34,7 +47,7 @@ export default function HeadcountSosAlertList({
         </div>
       )}
 
-      {incomingSosAlerts.map((sos) => {
+      {pagination.items.map((sos) => {
         const student = activeUsersList.find((u) => u.uid === sos.uid);
         const studentName = student?.displayName ?? sos.uid;
         const responseZoneId = activeResponsesList.find(
@@ -116,6 +129,21 @@ export default function HeadcountSosAlertList({
           </Card>
         );
       })}
+
+      {pagination.totalPages > 1 && (
+        <Card padding="none" className="overflow-hidden">
+          <PaginationBar
+            currentPage={pagination.currentPage}
+            totalPages={pagination.totalPages}
+            totalItems={pagination.totalItems}
+            startItem={pagination.startItem}
+            endItem={pagination.endItem}
+            onPageChange={handlePageChange}
+            itemLabel="SOS alerts"
+            ariaLabel="SOS alerts pagination"
+          />
+        </Card>
+      )}
 
       {incomingSosAlerts.length === 0 && resolvedSosCount > 0 && (
         <p className="text-xs font-bold text-emerald-950 bg-emerald-50 border border-emerald-300 rounded-xl px-3.5 py-2.5">

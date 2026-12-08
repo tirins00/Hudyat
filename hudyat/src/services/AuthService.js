@@ -13,10 +13,10 @@ import { ROLES } from '../types/models.js';
  * @readonly
  */
 export const ROLE_HOME_PATHS = Object.freeze({
-  [ROLES.STUDENT]: '/student',
-  [ROLES.TEACHER]: '/teacher',
-  [ROLES.COORDINATOR]: '/coordinator',
-  [ROLES.ADMIN]: '/admin',
+  [ROLES.STUDENT]: '/student/step',
+  [ROLES.TEACHER]: '/teacher/headcount',
+  [ROLES.COORDINATOR]: '/coordinator/drills',
+  [ROLES.ADMIN]: '/coordinator/drills',
 });
 
 /**
