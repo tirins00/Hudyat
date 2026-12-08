@@ -1,5 +1,25 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { NODE_TYPES } from '../types/models.js';
+import {
+  filterVisibleMapNodes,
+  findMatchingFloorPlan,
+  getCrossFloorLinksForVisibleNodes,
+} from '../utils/campusMapFilters.js';
+import {
+  DEFAULT_VIEWPORT,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  ZOOM_STEP,
+  clientPointToSvgPoint,
+  computeViewBox,
+  createNodeDragSession,
+  exceedsDragThreshold,
+  finishNodeDragSession,
+  panViewportByScreenDelta,
+  resetViewport,
+  updateNodeDragSession,
+  zoomViewport,
+} from '../utils/mapViewport.js';
 
 const NODE_STYLE_BY_TYPE = Object.freeze({
   [NODE_TYPES.ROOM]: {
@@ -49,22 +69,53 @@ const NODE_STYLE_BY_TYPE = Object.freeze({
 /**
  * Interactive, high-contrast indoor campus map SVG renderer.
  * Displays floor plans, nodes, edges (clearly marking excluded lifts & blocked
- * routes), and overlays the active Dijkstra evacuation path.
+ * routes), overlays the active Dijkstra evacuation path, and supports optional
+ * zoom/pan and drag-and-drop node repositioning.
  */
 function CampusMapSvg({
   mapNodes = [],
   mapEdges = [],
   floorPlans = [],
+  selectedBuilding = 'all',
   selectedFloor = 'all',
   route = null,
   startNodeId = '',
   selectedNodeId = '',
   blockedNodeIds = [],
   blockedEdgeIds = [],
+  enableZoomPan = false,
+  draggableNodes = false,
+  connectSourceNodeId = '',
   onNodeClick,
+  onNodePositionCommit,
   onCanvasClick,
   title = 'Campus Indoor Evacuation Map',
 }) {
+  const svgRef = useRef(null);
+  const dragSessionRef = useRef(null);
+  const panSessionRef = useRef(null);
+  const suppressNextClickRef = useRef(false);
+
+  const viewScopeKey = `${selectedBuilding}:${selectedFloor}`;
+  const [viewportState, setViewportState] = useState({
+    scopeKey: viewScopeKey,
+    ...DEFAULT_VIEWPORT,
+  });
+  const [dragPreview, setDragPreview] = useState(null);
+  const [isPanning, setIsPanning] = useState(false);
+
+  const viewport = useMemo(
+    () =>
+      viewportState.scopeKey === viewScopeKey
+        ? {
+            zoom: viewportState.zoom,
+            panX: viewportState.panX,
+            panY: viewportState.panY,
+          }
+        : DEFAULT_VIEWPORT,
+    [viewportState, viewScopeKey],
+  );
+
   const blockedNodeSet = useMemo(
     () => new Set(blockedNodeIds || []),
     [blockedNodeIds],
@@ -74,17 +125,28 @@ function CampusMapSvg({
     [blockedEdgeIds],
   );
 
+  const baseVisibleNodes = useMemo(
+    () =>
+      filterVisibleMapNodes(mapNodes, {
+        selectedBuilding,
+        selectedFloor,
+        route,
+      }),
+    [mapNodes, selectedBuilding, selectedFloor, route],
+  );
+
+  // Merge active drag preview coordinates so the dragged node and all connected
+  // edges/routes update together smoothly at 60fps before committing on drop.
   const visibleNodes = useMemo(() => {
-    if (selectedFloor === 'all' || selectedFloor === '' || selectedFloor === null) {
-      return mapNodes;
+    if (!dragPreview) {
+      return baseVisibleNodes;
     }
-    const targetFloor = Number(selectedFloor);
-    return mapNodes.filter(
-      (node) =>
-        Number(node.floor) === targetFloor ||
-        node.type === NODE_TYPES.ASSEMBLY,
+    return baseVisibleNodes.map((node) =>
+      node.id === dragPreview.nodeId
+        ? { ...node, x: dragPreview.x, y: dragPreview.y }
+        : node,
     );
-  }, [mapNodes, selectedFloor]);
+  }, [baseVisibleNodes, dragPreview]);
 
   const visibleNodeMap = useMemo(() => {
     const map = new Map();
@@ -94,19 +156,45 @@ function CampusMapSvg({
     return map;
   }, [visibleNodes]);
 
-  const visibleEdges = useMemo(
-    () =>
-      mapEdges.filter(
-        (edge) =>
-          visibleNodeMap.has(edge.fromNodeId) &&
-          visibleNodeMap.has(edge.toNodeId),
-      ),
-    [mapEdges, visibleNodeMap],
-  );
-
   const routeEdgeSet = useMemo(
     () => new Set(route?.reachable ? route.edgeIds || [] : []),
     [route],
+  );
+
+  const visibleEdges = useMemo(
+    () =>
+      mapEdges.filter((edge) => {
+        if (
+          !visibleNodeMap.has(edge.fromNodeId) ||
+          !visibleNodeMap.has(edge.toNodeId)
+        ) {
+          return false;
+        }
+        if (selectedFloor === 'route') {
+          return routeEdgeSet.has(edge.id);
+        }
+        return true;
+      }),
+    [mapEdges, visibleNodeMap, selectedFloor, routeEdgeSet],
+  );
+
+  const isSingleFloorView =
+    selectedFloor !== 'all' &&
+    selectedFloor !== 'route' &&
+    selectedFloor !== '' &&
+    selectedFloor !== null &&
+    selectedFloor !== undefined;
+
+  const crossFloorLinks = useMemo(
+    () =>
+      isSingleFloorView
+        ? getCrossFloorLinksForVisibleNodes(
+            baseVisibleNodes,
+            mapNodes,
+            mapEdges,
+          )
+        : new Map(),
+    [isSingleFloorView, baseVisibleNodes, mapNodes, mapEdges],
   );
 
   const routeNodeOrder = useMemo(() => {
@@ -119,29 +207,42 @@ function CampusMapSvg({
     return order;
   }, [route]);
 
-  const activeFloorPlan = useMemo(() => {
-    if (selectedFloor === 'all' || !Array.isArray(floorPlans)) {
-      return null;
-    }
-    const floorNum = Number(selectedFloor);
-    return (
-      floorPlans.find(
-        (fp) => Number(fp.floor) === floorNum && fp.imageUrl,
-      ) || null
-    );
-  }, [floorPlans, selectedFloor]);
+  const activeFloorPlan = useMemo(
+    () =>
+      findMatchingFloorPlan(floorPlans, {
+        buildingId: selectedBuilding,
+        floor: selectedFloor,
+      }),
+    [floorPlans, selectedBuilding, selectedFloor],
+  );
 
-  const bounds = useMemo(() => {
-    if (visibleNodes.length === 0) {
-      return { minX: 0, minY: 0, width: 420, height: 520 };
-    }
-    let minX = Number.POSITIVE_INFINITY;
-    let maxX = Number.NEGATIVE_INFINITY;
-    let minY = Number.POSITIVE_INFINITY;
-    let maxY = Number.NEGATIVE_INFINITY;
+  // Compute base bounds from committed node positions (not live drag preview)
+  // so the canvas doesn't jump or rescale mid-drag.
+  const baseBounds = useMemo(() => {
+    const fpWidth =
+      activeFloorPlan && Number(activeFloorPlan.width) > 0
+        ? Number(activeFloorPlan.width)
+        : 0;
+    const fpHeight =
+      activeFloorPlan && Number(activeFloorPlan.height) > 0
+        ? Number(activeFloorPlan.height)
+        : 0;
 
-    for (let i = 0; i < visibleNodes.length; i += 1) {
-      const n = visibleNodes[i];
+    if (baseVisibleNodes.length === 0) {
+      return {
+        minX: 0,
+        minY: 0,
+        width: fpWidth || 420,
+        height: fpHeight || 520,
+      };
+    }
+    let minX = fpWidth ? 0 : Number.POSITIVE_INFINITY;
+    let maxX = fpWidth ? fpWidth : Number.NEGATIVE_INFINITY;
+    let minY = fpHeight ? 0 : Number.POSITIVE_INFINITY;
+    let maxY = fpHeight ? fpHeight : Number.NEGATIVE_INFINITY;
+
+    for (let i = 0; i < baseVisibleNodes.length; i += 1) {
+      const n = baseVisibleNodes[i];
       if (typeof n.x === 'number' && Number.isFinite(n.x)) {
         minX = Math.min(minX, n.x);
         maxX = Math.max(maxX, n.x);
@@ -153,18 +254,83 @@ function CampusMapSvg({
     }
 
     if (!Number.isFinite(minX)) {
-      return { minX: 0, minY: 0, width: 420, height: 520 };
+      return {
+        minX: 0,
+        minY: 0,
+        width: fpWidth || 420,
+        height: fpHeight || 520,
+      };
     }
 
-    const padX = 90;
-    const padY = 75;
+    const padX = fpWidth ? 40 : 90;
+    const padY = fpHeight ? 40 : 75;
     const vx = Math.min(0, Math.floor(minX - padX));
     const vy = Math.min(0, Math.floor(minY - padY));
-    const width = Math.max(400, Math.ceil(maxX + padX) - vx);
-    const height = Math.max(480, Math.ceil(maxY + padY) - vy);
+    const width = Math.max(fpWidth || 400, Math.ceil(maxX + padX) - vx);
+    const height = Math.max(fpHeight || 480, Math.ceil(maxY + padY) - vy);
 
     return { minX: vx, minY: vy, width, height };
-  }, [visibleNodes]);
+  }, [baseVisibleNodes, activeFloorPlan]);
+
+  const activeViewBox = useMemo(
+    () =>
+      enableZoomPan
+        ? computeViewBox(baseBounds, viewport)
+        : computeViewBox(baseBounds, DEFAULT_VIEWPORT),
+    [enableZoomPan, baseBounds, viewport],
+  );
+
+  // Keep latest viewport context accessible to the non-passive native wheel listener.
+  const latestViewRef = useRef({
+    baseBounds,
+    viewport,
+    activeViewBox,
+    viewScopeKey,
+  });
+  useEffect(() => {
+    latestViewRef.current = {
+      baseBounds,
+      viewport,
+      activeViewBox,
+      viewScopeKey,
+    };
+  }, [baseBounds, viewport, activeViewBox, viewScopeKey]);
+
+  useEffect(() => {
+    const svgEl = svgRef.current;
+    if (!enableZoomPan || !svgEl) {
+      return undefined;
+    }
+
+    const handleWheel = (event) => {
+      event.preventDefault();
+      const {
+        baseBounds: curBounds,
+        viewport: curViewport,
+        activeViewBox: curViewBox,
+        viewScopeKey: curScope,
+      } = latestViewRef.current;
+
+      const rect = svgEl.getBoundingClientRect();
+      const anchor =
+        rect && rect.width && rect.height
+          ? clientPointToSvgPoint(event.clientX, event.clientY, rect, curViewBox)
+          : null;
+      const delta = event.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP;
+      const next = zoomViewport(
+        curBounds,
+        curViewport,
+        curViewport.zoom + delta,
+        anchor,
+      );
+      setViewportState({ scopeKey: curScope, ...next });
+    };
+
+    svgEl.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      svgEl.removeEventListener('wheel', handleWheel);
+    };
+  }, [enableZoomPan]);
 
   // Directional polyline segments for the active route so arrowheads always
   // point in the exact evacuation travel direction.
@@ -188,7 +354,177 @@ function CampusMapSvg({
     return segments;
   }, [route, visibleNodeMap]);
 
+  function handleZoomBy(delta) {
+    setViewportState((prev) => {
+      const current =
+        prev.scopeKey === viewScopeKey ? prev : { ...DEFAULT_VIEWPORT };
+      const next = zoomViewport(baseBounds, current, current.zoom + delta);
+      return { scopeKey: viewScopeKey, ...next };
+    });
+  }
+
+  function handleResetView() {
+    setViewportState({ scopeKey: viewScopeKey, ...resetViewport() });
+  }
+
+  function handleSvgPointerDown(event) {
+    if (!enableZoomPan || onCanvasClick) {
+      return;
+    }
+    if (event.button !== undefined && event.button !== 0) {
+      return;
+    }
+    const svgEl = svgRef.current;
+    if (!svgEl) {
+      return;
+    }
+    panSessionRef.current = {
+      pointerId: event.pointerId,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      startViewport: { ...viewport },
+      startViewBox: { ...activeViewBox },
+      moved: false,
+    };
+    try {
+      svgEl.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Ignore synthetic/unsupported pointer capture errors
+    }
+  }
+
+  function handleNodePointerDown(event, node) {
+    if (!draggableNodes || onCanvasClick) {
+      return;
+    }
+    if (event.button !== undefined && event.button !== 0) {
+      return;
+    }
+    event.stopPropagation();
+    const svgEl = svgRef.current;
+    if (!svgEl) {
+      return;
+    }
+    const rect = svgEl.getBoundingClientRect();
+    dragSessionRef.current = createNodeDragSession({
+      node,
+      pointerId: event.pointerId,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      rect,
+      viewBox: activeViewBox,
+    });
+    try {
+      svgEl.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Ignore synthetic/unsupported pointer capture errors
+    }
+  }
+
+  function handleSvgPointerMove(event) {
+    const svgEl = svgRef.current;
+    if (!svgEl) {
+      return;
+    }
+
+    const dragSession = dragSessionRef.current;
+    if (dragSession && dragSession.pointerId === event.pointerId) {
+      const rect = svgEl.getBoundingClientRect();
+      const updated = updateNodeDragSession(dragSession, {
+        clientX: event.clientX,
+        clientY: event.clientY,
+        rect,
+        viewBox: activeViewBox,
+        baseBounds,
+      });
+      dragSessionRef.current = updated;
+      if (updated?.moved) {
+        setDragPreview({
+          nodeId: updated.node.id,
+          x: updated.x,
+          y: updated.y,
+        });
+      }
+      return;
+    }
+
+    const panSession = panSessionRef.current;
+    if (panSession && panSession.pointerId === event.pointerId) {
+      const moved =
+        panSession.moved ||
+        exceedsDragThreshold(
+          panSession.startClientX,
+          panSession.startClientY,
+          event.clientX,
+          event.clientY,
+        );
+      if (!moved) {
+        return;
+      }
+      panSession.moved = true;
+      setIsPanning(true);
+      const rect = svgEl.getBoundingClientRect();
+      const next = panViewportByScreenDelta(
+        panSession.startViewport,
+        panSession.startViewBox,
+        rect,
+        event.clientX - panSession.startClientX,
+        event.clientY - panSession.startClientY,
+      );
+      setViewportState({ scopeKey: viewScopeKey, ...next });
+    }
+  }
+
+  function handleSvgPointerUp(event) {
+    const svgEl = svgRef.current;
+    const dragSession = dragSessionRef.current;
+    if (dragSession && dragSession.pointerId === event.pointerId) {
+      dragSessionRef.current = null;
+      setDragPreview(null);
+      try {
+        svgEl?.releasePointerCapture?.(event.pointerId);
+      } catch {
+        // Ignore release errors
+      }
+      suppressNextClickRef.current = true;
+      finishNodeDragSession(dragSession, {
+        onNodePositionCommit,
+        onNodeClick,
+      });
+      return;
+    }
+
+    const panSession = panSessionRef.current;
+    if (panSession && panSession.pointerId === event.pointerId) {
+      panSessionRef.current = null;
+      setIsPanning(false);
+      try {
+        svgEl?.releasePointerCapture?.(event.pointerId);
+      } catch {
+        // Ignore release errors
+      }
+      if (panSession.moved) {
+        suppressNextClickRef.current = true;
+      }
+    }
+  }
+
+  function handleSvgPointerCancel(event) {
+    if (dragSessionRef.current?.pointerId === event.pointerId) {
+      dragSessionRef.current = null;
+      setDragPreview(null);
+    }
+    if (panSessionRef.current?.pointerId === event.pointerId) {
+      panSessionRef.current = null;
+      setIsPanning(false);
+    }
+  }
+
   function handleSvgClick(event) {
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
     if (!onCanvasClick) {
       return;
     }
@@ -197,23 +533,98 @@ function CampusMapSvg({
     if (!rect.width || !rect.height) {
       return;
     }
-    const relX = (event.clientX - rect.left) / rect.width;
-    const relY = (event.clientY - rect.top) / rect.height;
-    const x = Math.round(bounds.minX + relX * bounds.width);
-    const y = Math.round(bounds.minY + relY * bounds.height);
-    onCanvasClick({ x, y });
+    const svgPt = clientPointToSvgPoint(
+      event.clientX,
+      event.clientY,
+      rect,
+      activeViewBox,
+    );
+    onCanvasClick({ x: Math.round(svgPt.x), y: Math.round(svgPt.y) });
   }
+
+  const isViewModified =
+    viewport.zoom !== DEFAULT_VIEWPORT.zoom ||
+    viewport.panX !== 0 ||
+    viewport.panY !== 0;
+  const zoomPercent = Math.round(viewport.zoom * 100);
+
+  const svgCursorClass = onCanvasClick
+    ? 'cursor-crosshair'
+    : isPanning
+      ? 'cursor-grabbing'
+      : enableZoomPan
+        ? 'cursor-grab'
+        : '';
 
   return (
     <div className="space-y-3">
+      {enableZoomPan && (
+        <div
+          role="toolbar"
+          aria-label="Map zoom and pan controls"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              aria-label="Zoom out map"
+              disabled={viewport.zoom <= MIN_ZOOM}
+              onClick={() => handleZoomBy(-ZOOM_STEP)}
+              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-slate-300 bg-white px-3 text-sm font-extrabold text-slate-950 transition-colors hover:bg-slate-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+            >
+              Zoom Out
+            </button>
+
+            <span
+              aria-live="polite"
+              aria-label={`Map zoom ${zoomPercent} percent`}
+              className="inline-flex min-h-12 min-w-16 items-center justify-center rounded-xl border border-slate-300 bg-white px-3 text-sm font-extrabold tabular-nums text-slate-950"
+            >
+              {zoomPercent}%
+            </span>
+
+            <button
+              type="button"
+              aria-label="Zoom in map"
+              disabled={viewport.zoom >= MAX_ZOOM}
+              onClick={() => handleZoomBy(ZOOM_STEP)}
+              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-slate-300 bg-white px-3 text-sm font-extrabold text-slate-950 transition-colors hover:bg-slate-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+            >
+              Zoom In
+            </button>
+
+            <button
+              type="button"
+              aria-label="Reset map zoom and pan"
+              disabled={!isViewModified}
+              onClick={handleResetView}
+              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-slate-300 bg-white px-3 text-sm font-extrabold text-slate-950 transition-colors hover:bg-slate-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+            >
+              Reset View
+            </button>
+          </div>
+
+          <p className="text-xs font-bold text-slate-700">
+            {draggableNodes
+              ? 'Drag nodes to move · Drag background to pan · Scroll to zoom'
+              : 'Drag background to pan · Scroll to zoom'}
+          </p>
+        </div>
+      )}
+
       <div className="overflow-hidden rounded-xl border-2 border-slate-900 bg-slate-50">
         <svg
+          ref={svgRef}
           role="img"
           aria-label={title}
-          viewBox={`${bounds.minX} ${bounds.minY} ${bounds.width} ${bounds.height}`}
+          viewBox={`${activeViewBox.minX} ${activeViewBox.minY} ${activeViewBox.width} ${activeViewBox.height}`}
           className={`w-full h-auto max-h-[540px] block select-none ${
-            onCanvasClick ? 'cursor-crosshair' : ''
-          }`}
+            enableZoomPan || draggableNodes ? 'touch-none' : ''
+          } ${svgCursorClass}`}
+          onPointerDown={handleSvgPointerDown}
+          onPointerMove={handleSvgPointerMove}
+          onPointerUp={handleSvgPointerUp}
+          onPointerCancel={handleSvgPointerCancel}
           onClick={handleSvgClick}
         >
           <title>{title}</title>
@@ -245,21 +656,22 @@ function CampusMapSvg({
           </defs>
 
           <rect
-            x={bounds.minX}
-            y={bounds.minY}
-            width={bounds.width}
-            height={bounds.height}
+            x={activeViewBox.minX - activeViewBox.width}
+            y={activeViewBox.minY - activeViewBox.height}
+            width={activeViewBox.width * 3}
+            height={activeViewBox.height * 3}
             fill="url(#hudyat-map-grid)"
           />
 
           {activeFloorPlan && (
             <image
+              data-testid="floor-plan-overlay"
               href={activeFloorPlan.imageUrl}
               x={0}
               y={0}
-              width={activeFloorPlan.width || bounds.width}
-              height={activeFloorPlan.height || bounds.height}
-              opacity="0.35"
+              width={Number(activeFloorPlan.width) || baseBounds.width}
+              height={Number(activeFloorPlan.height) || baseBounds.height}
+              opacity="0.72"
               preserveAspectRatio="xMidYMid meet"
             />
           )}
@@ -318,9 +730,7 @@ function CampusMapSvg({
                       width={isLift ? 68 : isBlocked ? 56 : 28}
                       height={20}
                       rx={4}
-                      fill={
-                        isLift || isBlocked ? '#fef2f2' : '#ffffff'
-                      }
+                      fill={isLift || isBlocked ? '#fef2f2' : '#ffffff'}
                       stroke={isLift || isBlocked ? '#991b1b' : '#475569'}
                       strokeWidth={1.2}
                     />
@@ -402,39 +812,71 @@ function CampusMapSvg({
               NODE_STYLE_BY_TYPE[NODE_TYPES.COMMON];
             const isStart = node.id === startNodeId;
             const isSelected = node.id === selectedNodeId;
+            const isConnectSource = Boolean(
+              connectSourceNodeId && node.id === connectSourceNodeId,
+            );
             const isBlocked = blockedNodeSet.has(node.id);
+            const isDraggingThis = dragPreview?.nodeId === node.id;
             const routeStepNum = routeNodeOrder.get(node.id);
+            const linkedFloors = crossFloorLinks.get(node.id) || [];
             const isAssembly = node.type === NODE_TYPES.ASSEMBLY;
             const radius = isAssembly ? 24 : 19;
+
+            const nodeCursorClass =
+              draggableNodes && !onCanvasClick
+                ? isDraggingThis
+                  ? 'cursor-grabbing'
+                  : 'cursor-grab'
+                : onNodeClick
+                  ? 'cursor-pointer'
+                  : '';
 
             return (
               <g
                 key={node.id}
+                data-node-id={node.id}
                 transform={`translate(${node.x}, ${node.y})`}
-                className={onNodeClick ? 'cursor-pointer' : ''}
+                className={nodeCursorClass}
+                onPointerDown={(event) => handleNodePointerDown(event, node)}
                 onClick={(event) => {
-                  if (onNodeClick) {
+                  if (suppressNextClickRef.current) {
+                    suppressNextClickRef.current = false;
+                    event.stopPropagation();
+                    return;
+                  }
+                  if (onNodeClick && !draggableNodes) {
                     event.stopPropagation();
                     onNodeClick(node);
                   }
                 }}
               >
-                {/* Focus / Route / Start / Blocked outer halo */}
-                {(isStart || isSelected || routeStepNum || isBlocked) && (
+                {/* Focus / Route / Start / Blocked / Dragging / Connect-source outer halo */}
+                {(isStart ||
+                  isSelected ||
+                  isConnectSource ||
+                  routeStepNum ||
+                  isBlocked ||
+                  isDraggingThis) && (
                   <circle
                     r={radius + 6}
                     fill="none"
                     stroke={
-                      isBlocked
-                        ? '#991b1b'
-                        : isStart
-                          ? '#1d4ed8'
-                          : isSelected
-                            ? '#0f172a'
-                            : '#047857'
+                      isConnectSource
+                        ? '#7c3aed'
+                        : isDraggingThis
+                          ? '#2563eb'
+                          : isBlocked
+                            ? '#991b1b'
+                            : isStart
+                              ? '#1d4ed8'
+                              : isSelected
+                                ? '#0f172a'
+                                : '#047857'
                     }
                     strokeWidth={3.5}
-                    strokeDasharray={isBlocked ? '4 3' : undefined}
+                    strokeDasharray={
+                      isBlocked || isConnectSource ? '4 3' : undefined
+                    }
                   />
                 )}
 
@@ -491,12 +933,62 @@ function CampusMapSvg({
                   </g>
                 )}
 
+                {/* Compact cross-floor stairwell connection badge on single-floor views */}
+                {linkedFloors.length > 0 && (
+                  <g
+                    data-cross-floor-badge={node.id}
+                    transform={`translate(0, ${-radius - 13})`}
+                  >
+                    <rect
+                      x={
+                        -Math.max(
+                          24,
+                          (linkedFloors.map((f) => `F${f}`).join(',')
+                            .length +
+                            2) *
+                            3.6,
+                        )
+                      }
+                      y={-9}
+                      width={Math.max(
+                        48,
+                        (linkedFloors.map((f) => `F${f}`).join(',').length +
+                          2) *
+                          7.2,
+                      )}
+                      height={16}
+                      rx={8}
+                      fill="#fef3c7"
+                      stroke="#92400e"
+                      strokeWidth={1.2}
+                    />
+                    <text
+                      x={0}
+                      y={2.5}
+                      textAnchor="middle"
+                      fontSize="9"
+                      fontWeight="800"
+                      fill="#78350f"
+                    >
+                      {`→ ${linkedFloors.map((f) => `F${f}`).join(', ')}`}
+                    </text>
+                  </g>
+                )}
+
                 {/* High-contrast node label pill */}
                 <g transform={`translate(0, ${radius + 17})`}>
                   <rect
-                    x={-Math.min(72, Math.max(36, (node.label || node.id).length * 3.4))}
+                    x={
+                      -Math.min(
+                        72,
+                        Math.max(36, (node.label || node.id).length * 3.4),
+                      )
+                    }
                     y={-11}
-                    width={Math.min(144, Math.max(72, (node.label || node.id).length * 6.8))}
+                    width={Math.min(
+                      144,
+                      Math.max(72, (node.label || node.id).length * 6.8),
+                    )}
                     height={20}
                     rx={4}
                     fill="#ffffff"

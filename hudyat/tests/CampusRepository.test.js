@@ -8,6 +8,7 @@ vi.mock('../src/firebase/config.js', () => ({
 
 import { NODE_TYPES } from '../src/types/models.js';
 import {
+  buildMissingFloorPlansForBuilding,
   normalizeBuildingInput,
   normalizeFloorPlanInput,
   normalizeMapEdgeInput,
@@ -116,5 +117,85 @@ describe('CampusRepository normalizers & safety invariants', () => {
     });
     expect(fp.id).toBe('nge-f3');
     expect(fp.width).toBe(800);
+  });
+
+  it('derives both Firestore building ID and display code from a single trimmed, uppercased Building Code', () => {
+    const rtl = normalizeBuildingInput('cit-u', {
+      code: '  rtl  ',
+      name: 'Rizal Technological Laboratory',
+      floors: '1, 2, 3, 4',
+    });
+
+    expect(rtl.id).toBe('RTL');
+    expect(rtl.code).toBe('RTL');
+    expect(rtl.floors).toEqual([1, 2, 3, 4]);
+  });
+
+  it('auto-generates missing default floor plans for floors 1..4 without clobbering existing floor plan images', () => {
+    const rtl = normalizeBuildingInput('cit-u', {
+      code: 'RTL',
+      name: 'RTL Building',
+      floors: '1, 2, 3, 4',
+    });
+
+    const existingFloorPlans = [
+      {
+        id: 'rtl-f2',
+        campusId: 'cit-u',
+        buildingId: 'RTL',
+        floor: 2,
+        name: 'RTL Custom 2F Plan',
+        imageUrl: 'data:image/webp;base64,EXISTING_IMAGE',
+        width: 1000,
+        height: 750,
+      },
+    ];
+
+    const missing = buildMissingFloorPlansForBuilding(
+      'cit-u',
+      rtl,
+      existingFloorPlans,
+    );
+
+    expect(missing).toHaveLength(3);
+    expect(missing.map((fp) => ({
+      id: fp.id,
+      buildingId: fp.buildingId,
+      floor: fp.floor,
+      name: fp.name,
+      width: fp.width,
+      height: fp.height,
+      imageUrl: fp.imageUrl,
+    }))).toEqual([
+      {
+        id: 'rtl-f1',
+        buildingId: 'RTL',
+        floor: 1,
+        name: 'RTL Floor 1',
+        width: 400,
+        height: 520,
+        imageUrl: '',
+      },
+      {
+        id: 'rtl-f3',
+        buildingId: 'RTL',
+        floor: 3,
+        name: 'RTL Floor 3',
+        width: 400,
+        height: 520,
+        imageUrl: '',
+      },
+      {
+        id: 'rtl-f4',
+        buildingId: 'RTL',
+        floor: 4,
+        name: 'RTL Floor 4',
+        width: 400,
+        height: 520,
+        imageUrl: '',
+      },
+    ]);
+    // Existing Floor 2 with attached image was untouched
+    expect(missing.some((fp) => fp.floor === 2)).toBe(false);
   });
 });
