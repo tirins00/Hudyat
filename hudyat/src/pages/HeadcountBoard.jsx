@@ -11,6 +11,7 @@ import HeadcountDemoBanner from '../components/teacher/HeadcountDemoBanner.jsx';
 import HeadcountGroupTable from '../components/teacher/HeadcountGroupTable.jsx';
 import HeadcountHeaderActions from '../components/teacher/HeadcountHeaderActions.jsx';
 import HeadcountMissingTable from '../components/teacher/HeadcountMissingTable.jsx';
+import HeadcountRosterTable from '../components/teacher/HeadcountRosterTable.jsx';
 import HeadcountSosAlertList from '../components/teacher/HeadcountSosAlertList.jsx';
 import HeadcountSummaryCards from '../components/teacher/HeadcountSummaryCards.jsx';
 import ErrorBanner from '../components/ui/ErrorBanner.jsx';
@@ -18,8 +19,14 @@ import PageStack from '../components/ui/PageStack.jsx';
 import { createInitialDemoData } from '../data/headcountDemoData.js';
 import { getHeadcountFirestore } from '../firebase/headcountClient.js';
 import { useHudyatSession } from '../routes/useHudyatSession.js';
+import { DrillService } from '../services/DrillService.js';
 import {
+  HEADCOUNT_SCOPES,
   HeadcountService,
+  filterExpectedEntriesByTeacherScope,
+  isAssemblyDeadlinePassed,
+  resolveHeadcountDrillSelection,
+  subscribeActiveHeadcountDrill,
   toMillis,
 } from '../services/HeadcountService.js';
 import { MissingMonitor } from '../services/MissingMonitor.js';
@@ -31,8 +38,9 @@ import {
   sendSos,
   subscribeToSosAlerts,
 } from '../services/SosService.js';
+import { ROLES } from '../types/models.js';
 
-export function HeadcountBoard() {
+export function HeadcountBoard({ drillService = DrillService } = {}) {
   const {
     authUser,
     activeDrillId: campusActiveDrillId,
@@ -40,6 +48,16 @@ export function HeadcountBoard() {
   } = useHudyatSession();
   const [demoOverride, setDemoOverride] = useState(null);
   const useDemoMode = demoOverride ?? (!firebaseReady || !authUser);
+  const userCampusId = authUser?.campusId?.trim() || 'cit-u';
+  const isTeacherRole = authUser?.role === ROLES.TEACHER;
+
+  const [scopeOverride, setScopeOverride] = useState(null);
+  const headcountScope =
+    scopeOverride ??
+    (isTeacherRole
+      ? HEADCOUNT_SCOPES.MY_SECTIONS
+      : HEADCOUNT_SCOPES.ALL_CAMPUS);
+  const [selectedGroupKey, setSelectedGroupKey] = useState(null);
 
   const [manualDrillId, setManualDrillId] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -47,14 +65,59 @@ export function HeadcountBoard() {
     }
     return '';
   });
-  const drillIdInput =
-    manualDrillId.trim() || campusActiveDrillId || 'active-drill';
 
-  const [liveDrill, setLiveDrill] = useState(null);
-  const [liveExpected, setLiveExpected] = useState([]);
-  const [liveCheckIns, setLiveCheckIns] = useState([]);
-  const [liveResponses, setLiveResponses] = useState([]);
-  const [liveAlerts, setLiveAlerts] = useState([]);
+  const [autoActiveState, setAutoActiveState] = useState({
+    campusId: '',
+    drill: null,
+  });
+
+  useEffect(() => {
+    if (useDemoMode) return;
+
+    return subscribeActiveHeadcountDrill({
+      campusId: userCampusId,
+      drillService,
+      onActiveDrill: (drill) => {
+        setAutoActiveState({ campusId: userCampusId, drill });
+      },
+    });
+  }, [useDemoMode, userCampusId, drillService]);
+
+  const autoActiveDrill =
+    !useDemoMode && autoActiveState.campusId === userCampusId
+      ? autoActiveState.drill
+      : null;
+
+  const { effectiveDrillId: drillIdInput, drillIdInputValue } = useMemo(
+    () =>
+      resolveHeadcountDrillSelection({
+        manualDrillId,
+        activeDrill: autoActiveDrill,
+        campusActiveDrillId,
+      }),
+    [manualDrillId, autoActiveDrill, campusActiveDrillId],
+  );
+
+  const [liveDrillState, setLiveDrillState] = useState({
+    drillId: '',
+    drill: null,
+  });
+  const [liveExpectedState, setLiveExpectedState] = useState({
+    drillId: '',
+    items: [],
+  });
+  const [liveCheckInsState, setLiveCheckInsState] = useState({
+    drillId: '',
+    items: [],
+  });
+  const [liveResponsesState, setLiveResponsesState] = useState({
+    drillId: '',
+    items: [],
+  });
+  const [liveAlertsState, setLiveAlertsState] = useState({
+    drillId: '',
+    items: [],
+  });
   const [liveUsers, setLiveUsers] = useState([]);
   const [liveSections, setLiveSections] = useState([]);
   const [liveNodes, setLiveNodes] = useState([]);
@@ -63,7 +126,7 @@ export function HeadcountBoard() {
   const [pastDeadline, setPastDeadline] = useState(true);
   const [demoData, setDemoData] = useState(() => createInitialDemoData(true));
   const [nowTick, setNowTick] = useState(() => new Date());
-  const [sosAlerts, setSosAlerts] = useState([]);
+  const [sosState, setSosState] = useState({ drillId: '', items: [] });
   const [sosActionError, setSosActionError] = useState(null);
   const demoSosCounterRef = useRef(0);
 
@@ -93,9 +156,12 @@ export function HeadcountBoard() {
         (snap) => {
           setFirestoreError(null);
           if (snap.exists()) {
-            setLiveDrill({ ...snap.data(), id: snap.id });
+            setLiveDrillState({
+              drillId,
+              drill: { ...snap.data(), id: snap.id },
+            });
           } else {
-            setLiveDrill(null);
+            setLiveDrillState({ drillId, drill: null });
           }
         },
         (err) => setFirestoreError(err.message),
@@ -106,7 +172,10 @@ export function HeadcountBoard() {
       onSnapshot(
         query(collection(db, 'drills', drillId, 'expectedEntries')),
         (snap) => {
-          setLiveExpected(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+          setLiveExpectedState({
+            drillId,
+            items: snap.docs.map((d) => ({ ...d.data(), id: d.id })),
+          });
         },
         (err) => setFirestoreError(err.message),
       ),
@@ -116,9 +185,10 @@ export function HeadcountBoard() {
       onSnapshot(
         query(collection(db, 'drills', drillId, 'checkIns')),
         (snap) => {
-          setLiveCheckIns(
-            snap.docs.map((d) => ({ ...d.data(), studentUid: d.id })),
-          );
+          setLiveCheckInsState({
+            drillId,
+            items: snap.docs.map((d) => ({ ...d.data(), studentUid: d.id })),
+          });
         },
         (err) => setFirestoreError(err.message),
       ),
@@ -128,7 +198,10 @@ export function HeadcountBoard() {
       onSnapshot(
         query(collection(db, 'drills', drillId, 'responses')),
         (snap) => {
-          setLiveResponses(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+          setLiveResponsesState({
+            drillId,
+            items: snap.docs.map((d) => ({ ...d.data(), id: d.id })),
+          });
         },
         (err) => setFirestoreError(err.message),
       ),
@@ -138,7 +211,10 @@ export function HeadcountBoard() {
       onSnapshot(
         query(collection(db, 'drills', drillId, 'alerts')),
         (snap) => {
-          setLiveAlerts(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+          setLiveAlertsState({
+            drillId,
+            items: snap.docs.map((d) => ({ ...d.data(), id: d.id })),
+          });
         },
         (err) => setFirestoreError(err.message),
       ),
@@ -163,6 +239,40 @@ export function HeadcountBoard() {
     };
   }, [useDemoMode, drillIdInput]);
 
+  const liveDrill = useMemo(() => {
+    if (useDemoMode || !drillIdInput) return null;
+    if (liveDrillState.drillId === drillIdInput) {
+      return liveDrillState.drill;
+    }
+    if (autoActiveDrill?.id === drillIdInput) {
+      return autoActiveDrill;
+    }
+    return null;
+  }, [useDemoMode, drillIdInput, liveDrillState, autoActiveDrill]);
+
+  const liveExpected = useMemo(
+    () =>
+      liveExpectedState.drillId === drillIdInput ? liveExpectedState.items : [],
+    [liveExpectedState, drillIdInput],
+  );
+  const liveCheckIns = useMemo(
+    () =>
+      liveCheckInsState.drillId === drillIdInput ? liveCheckInsState.items : [],
+    [liveCheckInsState, drillIdInput],
+  );
+  const liveResponses = useMemo(
+    () =>
+      liveResponsesState.drillId === drillIdInput
+        ? liveResponsesState.items
+        : [],
+    [liveResponsesState, drillIdInput],
+  );
+  const liveAlerts = useMemo(
+    () =>
+      liveAlertsState.drillId === drillIdInput ? liveAlertsState.items : [],
+    [liveAlertsState, drillIdInput],
+  );
+
   useEffect(() => {
     if (useDemoMode || !liveDrill?.campusId) return;
     const db = getHeadcountFirestore();
@@ -185,11 +295,35 @@ export function HeadcountBoard() {
     });
   }, []);
 
+  const rawExpectedEntries = useDemoMode
+    ? demoData.expectedEntries
+    : liveExpected;
+  const rawSections = useDemoMode ? demoData.sections : liveSections;
+
+  const scopedExpectedEntries = useMemo(
+    () =>
+      filterExpectedEntriesByTeacherScope({
+        expectedEntries: rawExpectedEntries,
+        sections: rawSections,
+        teacherUid: authUser?.uid || '',
+        scope: headcountScope,
+      }),
+    [rawExpectedEntries, rawSections, authUser?.uid, headcountScope],
+  );
+
+  const assignedSectionCount = useMemo(() => {
+    const uid = String(authUser?.uid || '').trim();
+    if (!uid) return 0;
+    return rawSections.filter(
+      (section) => String(section?.teacherUid || '').trim() === uid,
+    ).length;
+  }, [rawSections, authUser?.uid]);
+
   const headcountService = useMemo(() => {
     if (useDemoMode) {
       return new HeadcountService({
         drill: demoData.drill,
-        expectedEntries: demoData.expectedEntries,
+        expectedEntries: scopedExpectedEntries,
         checkIns: demoData.checkIns,
         responses: demoData.responses,
         alerts: demoData.alerts,
@@ -203,7 +337,7 @@ export function HeadcountBoard() {
     if (!liveDrill) return null;
     return new HeadcountService({
       drill: liveDrill,
-      expectedEntries: liveExpected,
+      expectedEntries: scopedExpectedEntries,
       checkIns: liveCheckIns,
       responses: liveResponses,
       alerts: liveAlerts,
@@ -216,9 +350,9 @@ export function HeadcountBoard() {
   }, [
     useDemoMode,
     demoData,
+    scopedExpectedEntries,
     handleDemoWriteAlert,
     liveDrill,
-    liveExpected,
     liveCheckIns,
     liveResponses,
     liveAlerts,
@@ -247,16 +381,23 @@ export function HeadcountBoard() {
   }, [useDemoMode, drillIdInput]);
 
   const groupCounts = useMemo(
-    () => (headcountService ? headcountService.counts() : []),
-    [headcountService],
+    () => (headcountService ? headcountService.counts(nowTick) : []),
+    [headcountService, nowTick],
   );
 
   const totals = useMemo(
     () =>
       headcountService
-        ? headcountService.totals()
-        : { expected: 0, accounted: 0, pending: 0, missing: 0, late: 0 },
-    [headcountService],
+        ? headcountService.totals(nowTick)
+        : {
+            expected: 0,
+            accounted: 0,
+            pending: 0,
+            unaccounted: 0,
+            missing: 0,
+            late: 0,
+          },
+    [headcountService, nowTick],
   );
 
   const missingRows = useMemo(
@@ -266,12 +407,34 @@ export function HeadcountBoard() {
 
   const activeDrill = useDemoMode ? demoData.drill : liveDrill;
   const activeDrillId = useDemoMode ? demoData.drill.id : drillIdInput.trim();
+  const sosAlerts = useMemo(
+    () => (sosState.drillId === activeDrillId ? sosState.items : []),
+    [sosState, activeDrillId],
+  );
+
+  const effectiveSelectedGroupKey = useMemo(() => {
+    if (!selectedGroupKey) return null;
+    return groupCounts.some((g) => g.key === selectedGroupKey)
+      ? selectedGroupKey
+      : null;
+  }, [selectedGroupKey, groupCounts]);
+
+  const rosterRows = useMemo(
+    () =>
+      headcountService
+        ? headcountService.roster(nowTick, {
+            sosAlerts,
+            groupKey: effectiveSelectedGroupKey,
+          })
+        : [],
+    [headcountService, nowTick, sosAlerts, effectiveSelectedGroupKey],
+  );
 
   useEffect(() => {
     if (!activeDrillId) return;
     const unsub = subscribeToSosAlerts(
       activeDrillId,
-      (alerts) => setSosAlerts(alerts),
+      (alerts) => setSosState({ drillId: activeDrillId, items: alerts }),
       {
         useDemoMode,
         onError: (err) => setSosActionError(err.message),
@@ -281,8 +444,7 @@ export function HeadcountBoard() {
   }, [activeDrillId, useDemoMode]);
 
   const deadlineMs = toMillis(activeDrill?.deadlineAt);
-  const isDeadlinePassed =
-    deadlineMs !== null && nowTick.getTime() >= deadlineMs;
+  const isDeadlinePassed = isAssemblyDeadlinePassed(activeDrill, nowTick);
 
   const handleToggleDemoDeadline = () => {
     const nextPast = !pastDeadline;
@@ -440,7 +602,7 @@ export function HeadcountBoard() {
       actions={
         <HeadcountHeaderActions
           useDemoMode={useDemoMode}
-          drillIdValue={manualDrillId || campusActiveDrillId || ''}
+          drillIdValue={drillIdInputValue}
           onDrillIdChange={setManualDrillId}
           onToggleMode={() => {
             setFirestoreError(null);
@@ -466,6 +628,62 @@ export function HeadcountBoard() {
           <ErrorBanner message={liveErrorBanner} />
         )}
 
+        {isTeacherRole && (
+          <section
+            aria-label="Headcount scope filter"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs"
+          >
+            <div>
+              <p className="text-sm font-extrabold text-slate-950">
+                {headcountScope === HEADCOUNT_SCOPES.MY_SECTIONS
+                  ? 'Viewing My Sections'
+                  : 'Viewing All Campus'}
+              </p>
+              <p className="text-xs font-semibold text-slate-700">
+                {headcountScope === HEADCOUNT_SCOPES.MY_SECTIONS
+                  ? `Showing expected students from your ${assignedSectionCount} assigned ${assignedSectionCount === 1 ? 'section' : 'sections'}.`
+                  : 'Showing campus-wide expected students across all sections and Not in class.'}
+              </p>
+            </div>
+            <div
+              role="group"
+              aria-label="Switch between My Sections and All Campus"
+              className="inline-flex rounded-xl border border-slate-300 bg-slate-100 p-1"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setScopeOverride(HEADCOUNT_SCOPES.MY_SECTIONS);
+                  setSelectedGroupKey(null);
+                }}
+                aria-pressed={headcountScope === HEADCOUNT_SCOPES.MY_SECTIONS}
+                className={`min-h-12 px-4 rounded-lg text-sm font-extrabold transition ${
+                  headcountScope === HEADCOUNT_SCOPES.MY_SECTIONS
+                    ? 'bg-slate-950 text-white shadow-xs'
+                    : 'text-slate-900 hover:bg-white/80'
+                }`}
+              >
+                My Sections
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setScopeOverride(HEADCOUNT_SCOPES.ALL_CAMPUS);
+                  setSelectedGroupKey(null);
+                }}
+                aria-pressed={headcountScope === HEADCOUNT_SCOPES.ALL_CAMPUS}
+                className={`min-h-12 px-4 rounded-lg text-sm font-extrabold transition ${
+                  headcountScope === HEADCOUNT_SCOPES.ALL_CAMPUS
+                    ? 'bg-slate-950 text-white shadow-xs'
+                    : 'text-slate-900 hover:bg-white/80'
+                }`}
+              >
+                All Campus
+              </button>
+            </div>
+          </section>
+        )}
+
         <HeadcountSosAlertList
           incomingSosAlerts={incomingSosAlerts}
           resolvedSosCount={resolvedSosCount}
@@ -477,9 +695,34 @@ export function HeadcountBoard() {
           onResolveSos={handleResolveSos}
         />
 
-        <HeadcountSummaryCards totals={totals} />
+        <HeadcountSummaryCards
+          totals={totals}
+          isDeadlinePassed={isDeadlinePassed}
+        />
 
-        <HeadcountGroupTable groupCounts={groupCounts} />
+        <HeadcountGroupTable
+          groupCounts={groupCounts}
+          isDeadlinePassed={isDeadlinePassed}
+          selectedGroupKey={effectiveSelectedGroupKey}
+          onSelectGroup={setSelectedGroupKey}
+          emptyMessage={
+            headcountScope === HEADCOUNT_SCOPES.MY_SECTIONS
+              ? 'No expected entries found in your assigned sections for this drill. Switch to All Campus to inspect campus-wide totals.'
+              : 'No expected entries recorded for this drill yet.'
+          }
+        />
+
+        <HeadcountRosterTable
+          rosterRows={rosterRows}
+          groupCounts={groupCounts}
+          selectedGroupKey={effectiveSelectedGroupKey}
+          onSelectGroup={setSelectedGroupKey}
+          emptyMessage={
+            headcountScope === HEADCOUNT_SCOPES.MY_SECTIONS
+              ? 'No students assigned to your sections for this drill yet.'
+              : 'No expected students in the roster for this drill yet.'
+          }
+        />
 
         <HeadcountMissingTable
           isDeadlinePassed={isDeadlinePassed}

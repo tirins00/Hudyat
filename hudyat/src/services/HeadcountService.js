@@ -1,6 +1,95 @@
 import { Timestamp, doc, setDoc } from 'firebase/firestore';
+import { findActiveDrillForCampus } from './AlertCoordinator.js';
+import { DrillService } from './DrillService.js';
 
 export const NOT_IN_CLASS_GROUP = 'Not in class';
+
+export const HEADCOUNT_SCOPES = Object.freeze({
+  MY_SECTIONS: 'my-sections',
+  ALL_CAMPUS: 'all-campus',
+});
+
+export const ROSTER_STATUSES = Object.freeze({
+  ACCOUNTED: 'ACCOUNTED',
+  PENDING: 'PENDING',
+  UNACCOUNTED: 'UNACCOUNTED',
+  MISSING: 'MISSING',
+  SOS: 'SOS',
+});
+
+const ROSTER_STATUS_ORDER = Object.freeze({
+  [ROSTER_STATUSES.SOS]: 0,
+  [ROSTER_STATUSES.MISSING]: 1,
+  [ROSTER_STATUSES.PENDING]: 2,
+  [ROSTER_STATUSES.UNACCOUNTED]: 3,
+  [ROSTER_STATUSES.ACCOUNTED]: 4,
+});
+
+/**
+ * Subscribes to campus drills using the same `DrillService.subscribeToDrills`
+ * query as `DrillDashboard` (`drills` ordered by `startedAt` desc) and emits
+ * the active (non-ended: `dch` or `evacuate`) drill for `campusId`.
+ *
+ * @param {{
+ *   campusId?: string,
+ *   drillService?: typeof DrillService,
+ *   onActiveDrill: (drill: Record<string, any> | null) => void,
+ * }} params
+ * @returns {() => void}
+ */
+export function subscribeActiveHeadcountDrill({
+  campusId = 'cit-u',
+  drillService = DrillService,
+  onActiveDrill,
+}) {
+  if (!drillService || typeof drillService.subscribeToDrills !== 'function') {
+    onActiveDrill(null);
+    return () => {};
+  }
+
+  return drillService.subscribeToDrills((drills) => {
+    const list = Array.isArray(drills) ? drills : [];
+    onActiveDrill(findActiveDrillForCampus(list, campusId));
+  });
+}
+
+/**
+ * Resolves the effective drill ID and header input display value for
+ * `HeadcountBoard` in Live Firestore mode.
+ *
+ * Auto-populates the discovered active drill ID whenever the user has not
+ * manually typed another ID, while preserving any manual override.
+ *
+ * @param {{
+ *   manualDrillId?: string,
+ *   activeDrill?: { id?: string } | null,
+ *   campusActiveDrillId?: string | null,
+ * }} params
+ * @returns {{
+ *   autoDrillId: string,
+ *   effectiveDrillId: string,
+ *   drillIdInputValue: string,
+ * }}
+ */
+export function resolveHeadcountDrillSelection({
+  manualDrillId = '',
+  activeDrill = null,
+  campusActiveDrillId = null,
+} = {}) {
+  const rawManual = typeof manualDrillId === 'string' ? manualDrillId : '';
+  const trimmedManual = rawManual.trim();
+  const discoveredId =
+    typeof activeDrill?.id === 'string' ? activeDrill.id.trim() : '';
+  const fallbackCampusId =
+    typeof campusActiveDrillId === 'string' ? campusActiveDrillId.trim() : '';
+  const autoDrillId = discoveredId || fallbackCampusId || '';
+
+  return {
+    autoDrillId,
+    effectiveDrillId: trimmedManual || autoDrillId,
+    drillIdInputValue: rawManual || autoDrillId,
+  };
+}
 
 /**
  * Converts a Firestore Timestamp, Date, or epoch ms value to epoch milliseconds.
@@ -74,6 +163,79 @@ export function isLateCheckIn(checkIn, drill) {
   const checkInMs = toMillis(checkIn.checkedInAt);
   if (deadlineMs === null || checkInMs === null) return false;
   return checkInMs > deadlineMs;
+}
+
+/**
+ * Returns true only when the drill is in the `evacuate` (or `ended` post-evacuation)
+ * phase AND `now >= drill.deadlineAt`. During `dch` or before `deadlineAt`,
+ * unaccounted students must not be flagged as `missing`.
+ *
+ * @param {Record<string, any> | null | undefined} drill
+ * @param {Date | number} [now]
+ * @returns {boolean}
+ */
+export function isAssemblyDeadlinePassed(drill, now = new Date()) {
+  if (!drill) return false;
+  if (drill.phase !== 'evacuate' && drill.phase !== 'ended') {
+    return false;
+  }
+  const deadlineMs = toMillis(drill.deadlineAt);
+  if (deadlineMs === null) {
+    return false;
+  }
+  const nowMs = toMillis(now) ?? Date.now();
+  return nowMs >= deadlineMs;
+}
+
+/**
+ * Filters expected entries to only the sections assigned to `teacherUid`
+ * (matching `sections` where `teacherUid === authUser.uid`) when `scope` is
+ * `my-sections`. Excludes campus-wide "Not in class" entries in teacher scope.
+ *
+ * @param {{
+ *   expectedEntries?: Array<Record<string, any>>,
+ *   sections?: Array<Record<string, any>>,
+ *   teacherUid?: string,
+ *   scope?: string,
+ * }} params
+ * @returns {Array<Record<string, any>>}
+ */
+export function filterExpectedEntriesByTeacherScope({
+  expectedEntries = [],
+  sections = [],
+  teacherUid = '',
+  scope = HEADCOUNT_SCOPES.ALL_CAMPUS,
+} = {}) {
+  const entries = Array.isArray(expectedEntries) ? expectedEntries : [];
+  if (scope !== HEADCOUNT_SCOPES.MY_SECTIONS) {
+    return entries;
+  }
+
+  const normalizedTeacherUid = String(teacherUid || '').trim();
+  if (!normalizedTeacherUid) {
+    return [];
+  }
+
+  const sectionById = new Map();
+  const assignedSectionIds = new Set();
+  for (const section of sections ?? []) {
+    if (!section?.id) continue;
+    sectionById.set(section.id, section);
+    if (String(section.teacherUid || '').trim() === normalizedTeacherUid) {
+      assignedSectionIds.add(section.id);
+    }
+  }
+
+  return entries.filter((entry) => {
+    if (!entry || isNotInClassEntry(entry)) {
+      return false;
+    }
+    const entrySectionId = String(entry.sectionId || '').trim();
+    if (entrySectionId && sectionById.has(entrySectionId)) {
+      return assignedSectionIds.has(entrySectionId);
+    }
+    return String(entry.teacherUid || '').trim() === normalizedTeacherUid;
+  });
 }
 
 /**
@@ -172,11 +334,16 @@ export class HeadcountService {
   }
 
   /**
-   * Computes Expected, Accounted, Pending, and Missing totals per section (with room)
-   * and for the "Not in class" group.
+   * Computes Expected, Accounted, Pending, Unaccounted, and deadline-gated Missing
+   * totals per section (with room) and for the "Not in class" group.
+   *
+   * `missing` remains 0 until `phase === 'evacuate'` (or `ended`) and `now >= deadlineAt`.
+   *
+   * @param {Date | number} [now]
    */
-  counts() {
+  counts(now = new Date()) {
     const groups = new Map();
+    const deadlinePassed = isAssemblyDeadlinePassed(this.drill, now);
 
     for (const entry of this.expectedEntries) {
       const info = this.resolveGroupInfo(entry);
@@ -187,6 +354,7 @@ export class HeadcountService {
           expected: 0,
           accounted: 0,
           pending: 0,
+          unaccounted: 0,
           missing: 0,
           late: 0,
         };
@@ -201,7 +369,10 @@ export class HeadcountService {
           bucket.late += 1;
         }
       } else {
-        bucket.missing += 1;
+        bucket.unaccounted += 1;
+        if (deadlinePassed) {
+          bucket.missing += 1;
+        }
         if (isPendingPeerCheckIn(checkIn)) {
           bucket.pending += 1;
         }
@@ -216,29 +387,117 @@ export class HeadcountService {
   }
 
   /**
-   * Aggregates overall Expected, Accounted, Pending, Missing, and Late counts across all groups.
+   * Aggregates overall Expected, Accounted, Pending, Unaccounted, Missing, and Late
+   * counts across all groups.
+   *
+   * @param {Date | number} [now]
    */
-  totals() {
-    return this.counts().reduce(
+  totals(now = new Date()) {
+    return this.counts(now).reduce(
       (acc, g) => ({
         expected: acc.expected + g.expected,
         accounted: acc.accounted + g.accounted,
         pending: acc.pending + g.pending,
+        unaccounted: acc.unaccounted + g.unaccounted,
         missing: acc.missing + g.missing,
         late: acc.late + g.late,
       }),
-      { expected: 0, accounted: 0, pending: 0, missing: 0, late: 0 },
+      {
+        expected: 0,
+        accounted: 0,
+        pending: 0,
+        unaccounted: 0,
+        missing: 0,
+        late: 0,
+      },
     );
   }
 
   /**
+   * Returns a live student roster showing each expected student's `displayName`,
+   * `studentNo`, group info, and real-time status (`ACCOUNTED`, `PENDING`,
+   * `UNACCOUNTED`, `MISSING`, or `SOS`).
+   *
+   * @param {Date | number} [now]
+   * @param {{ sosAlerts?: Array<Record<string, any>>, groupKey?: string | null }} [options]
+   */
+  roster(now = new Date(), { sosAlerts = [], groupKey = null } = {}) {
+    const deadlinePassed = isAssemblyDeadlinePassed(this.drill, now);
+    const activeSosByUid = new Map();
+    for (const alert of sosAlerts ?? []) {
+      if (alert?.uid && alert.status !== 'resolved') {
+        activeSosByUid.set(alert.uid, alert);
+      }
+    }
+
+    const rows = [];
+    for (const entry of this.expectedEntries) {
+      const info = this.resolveGroupInfo(entry);
+      if (groupKey && info.key !== groupKey) {
+        continue;
+      }
+
+      const user = this.usersById.get(entry.studentUid);
+      const displayName =
+        user?.displayName ?? entry.displayName ?? entry.studentUid;
+      const studentNo = String(
+        user?.studentNo ??
+          user?.studentNumber ??
+          entry.studentNo ??
+          entry.studentNumber ??
+          '',
+      ).trim();
+
+      const checkIn = this.checkInsByStudent.get(entry.studentUid);
+      const activeSos = activeSosByUid.get(entry.studentUid) ?? null;
+
+      let status;
+      let late = false;
+      if (activeSos) {
+        status = ROSTER_STATUSES.SOS;
+      } else if (isVerifiedCheckIn(checkIn)) {
+        status = ROSTER_STATUSES.ACCOUNTED;
+        late = isLateCheckIn(checkIn, this.drill);
+      } else if (isPendingPeerCheckIn(checkIn)) {
+        status = ROSTER_STATUSES.PENDING;
+      } else if (deadlinePassed) {
+        status = ROSTER_STATUSES.MISSING;
+      } else {
+        status = ROSTER_STATUSES.UNACCOUNTED;
+      }
+
+      rows.push({
+        studentUid: entry.studentUid,
+        displayName,
+        studentNo,
+        groupKey: info.key,
+        group: info.group,
+        displayLabel: info.displayLabel,
+        sectionId: info.sectionId,
+        status,
+        late,
+        checkInMethod: checkIn?.method ?? null,
+        sosMessage: activeSos?.message ?? null,
+      });
+    }
+
+    return rows.sort((a, b) => {
+      const rankDiff =
+        (ROSTER_STATUS_ORDER[a.status] ?? 99) -
+        (ROSTER_STATUS_ORDER[b.status] ?? 99);
+      if (rankDiff !== 0) return rankDiff;
+      return a.displayName.localeCompare(b.displayName);
+    });
+  }
+
+  /**
    * Returns every expected student without a verified check-in once the drill's `deadlineAt`
-   * has passed, including their name, expected room, last known zone, and who was alerted.
-   * Returns `[]` if `deadlineAt` is unset or has not yet passed.
+   * has passed in the `evacuate` (or `ended`) phase, including their name, expected room,
+   * last known zone, and who was alerted.
+   * Returns `[]` during `dch` or before `deadlineAt` passes.
    */
   missing(now = new Date()) {
-    const deadlineMs = toMillis(this.drill.deadlineAt);
-    if (deadlineMs === null || now.getTime() < deadlineMs) {
+    if (!isAssemblyDeadlinePassed(this.drill, now)) {
       return [];
     }
 

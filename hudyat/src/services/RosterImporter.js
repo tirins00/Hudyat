@@ -343,9 +343,58 @@ async function commitChunkedOperations(operations) {
   }
 }
 
+const SYNTHETIC_STUDENT_PREFIX = 'student__';
+
+/**
+ * Normalizes an email address for case-insensitive matching and storage.
+ * @param {string} email
+ * @returns {string}
+ */
+function normalizeEmail(email) {
+  return String(email || '')
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Returns true if the given UID is a synthetic roster-generated student ID
+ * rather than a Firebase Auth UID.
+ * @param {string} uid
+ * @returns {boolean}
+ */
+function isSyntheticStudentUid(uid) {
+  return String(uid || '').startsWith(SYNTHETIC_STUDENT_PREFIX);
+}
+
+/**
+ * Selects the preferred user document from a Firestore query result for an email,
+ * prioritizing real Firebase Auth UIDs over synthetic `student__` IDs.
+ *
+ * @param {Array<{ id: string }>} docs
+ * @returns {{ id: string } | null}
+ */
+function pickPreferredUserDoc(docs) {
+  if (!Array.isArray(docs) || docs.length === 0) {
+    return null;
+  }
+
+  for (let i = 0; i < docs.length; i += 1) {
+    if (!isSyntheticStudentUid(docs[i].id)) {
+      return docs[i];
+    }
+  }
+
+  return docs[0];
+}
+
 /**
  * Upserts sections, student user profiles (without calling Firebase Auth
  * account creation), and enrollments to Firestore in chunked batches.
+ *
+ * Before generating a synthetic `student__${campusId}__${studentNo}` ID,
+ * queries `users` in the campus by normalized lowercase `email` and reuses
+ * any matching `users/{existingUid}` document ID so real Auth UIDs are never
+ * replaced or mismatched in `users` or `enrollments`.
  *
  * @param {{ campusId: string, rows: RosterCsvRow[] }} params
  * @returns {Promise<{ sectionsCount: number, studentsCount: number, enrollmentsCount: number }>}
@@ -358,30 +407,37 @@ export async function importRosterToFirestore({ campusId, rows }) {
     throw new Error('No valid roster rows to import.');
   }
 
-  const existingUsersSnap = await getDocs(
-    query(collection(db, 'users'), where('campusId', '==', campusId)),
-  );
+  /** @type {string[]} */
+  const uniqueEmails = [];
+  /** @type {Set<string>} */
+  const seenEmails = new Set();
+
+  for (let i = 0; i < rows.length; i += 1) {
+    const normalizedEmail = normalizeEmail(rows[i].email);
+    if (normalizedEmail && !seenEmails.has(normalizedEmail)) {
+      seenEmails.add(normalizedEmail);
+      uniqueEmails.push(normalizedEmail);
+    }
+  }
 
   /** @type {Map<string, string>} */
   const uidByEmail = new Map();
-  /** @type {Map<string, string>} */
-  const uidByStudentNo = new Map();
 
-  for (let i = 0; i < existingUsersSnap.docs.length; i += 1) {
-    const userDoc = existingUsersSnap.docs[i];
-    const data = userDoc.data();
-    const email = String(data.email || '')
-      .trim()
-      .toLowerCase();
-    const studentNo = String(data.studentNumber ?? data.studentNo ?? '').trim();
-
-    if (email) {
-      uidByEmail.set(email, userDoc.id);
-    }
-    if (studentNo) {
-      uidByStudentNo.set(studentNo, userDoc.id);
-    }
-  }
+  await Promise.all(
+    uniqueEmails.map(async (normalizedEmail) => {
+      const existingUsersSnap = await getDocs(
+        query(
+          collection(db, 'users'),
+          where('campusId', '==', campusId),
+          where('email', '==', normalizedEmail),
+        ),
+      );
+      const matchedDoc = pickPreferredUserDoc(existingUsersSnap.docs || []);
+      if (matchedDoc) {
+        uidByEmail.set(normalizedEmail, matchedDoc.id);
+      }
+    }),
+  );
 
   /** @type {Map<string, { ref: import('firebase/firestore').DocumentReference, data: Record<string, unknown> }>} */
   const sectionOps = new Map();
@@ -392,7 +448,11 @@ export async function importRosterToFirestore({ campusId, rows }) {
 
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i];
-    const sectionId = `${campusId}__${slugify(row.sectionName)}`;
+    const sectionName = String(row.sectionName ?? '').trim();
+    const studentNo = String(row.studentNo ?? '').trim();
+    const displayName = String(row.name ?? '').trim();
+    const normalizedEmail = normalizeEmail(row.email);
+    const sectionId = `${campusId}__${slugify(sectionName)}`;
 
     if (!sectionOps.has(sectionId)) {
       sectionOps.set(sectionId, {
@@ -400,20 +460,20 @@ export async function importRosterToFirestore({ campusId, rows }) {
         data: {
           id: sectionId,
           campusId,
-          code: row.sectionName,
-          name: row.sectionName,
+          code: sectionName,
+          name: sectionName,
           updatedAt: serverTimestamp(),
         },
       });
     }
 
-    let studentUid =
-      uidByEmail.get(row.email) || uidByStudentNo.get(row.studentNo);
+    let studentUid = uidByEmail.get(normalizedEmail);
 
     if (!studentUid) {
-      studentUid = `student__${campusId}__${slugify(row.studentNo || row.email)}`;
-      uidByEmail.set(row.email, studentUid);
-      uidByStudentNo.set(row.studentNo, studentUid);
+      studentUid = `${SYNTHETIC_STUDENT_PREFIX}${campusId}__${slugify(studentNo || normalizedEmail)}`;
+      if (normalizedEmail) {
+        uidByEmail.set(normalizedEmail, studentUid);
+      }
     }
 
     if (!studentOps.has(studentUid)) {
@@ -421,10 +481,10 @@ export async function importRosterToFirestore({ campusId, rows }) {
         ref: doc(db, 'users', studentUid),
         data: {
           uid: studentUid,
-          email: row.email,
-          displayName: row.name,
-          studentNumber: row.studentNo,
-          studentNo: row.studentNo,
+          email: normalizedEmail,
+          displayName,
+          studentNumber: studentNo,
+          studentNo,
           role: ROLES.STUDENT,
           active: true,
           campusId,
