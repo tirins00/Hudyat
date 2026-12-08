@@ -2,8 +2,19 @@ import StatCard from '../ui/StatCard.jsx';
 
 /**
  * Top 4 headcount KPI summary cards (Expected, Accounted, Pending, Missing).
+ * Keeps Missing at 0 prior to the Evacuate assembly deadline while showing
+ * an optional unaccounted count helper.
  */
-export default function HeadcountSummaryCards({ totals }) {
+export default function HeadcountSummaryCards({
+  totals,
+  isDeadlinePassed = false,
+}) {
+  const unaccountedCount = Number(totals?.unaccounted ?? 0);
+  const missingHelper =
+    !isDeadlinePassed && unaccountedCount > 0
+      ? `${unaccountedCount} unaccounted before deadline`
+      : undefined;
+
   return (
     <section
       aria-label="Headcount summary"
@@ -22,7 +33,12 @@ export default function HeadcountSummaryCards({ totals }) {
 
       <StatCard label="Pending" value={totals.pending} tone="warning" />
 
-      <StatCard label="Missing" value={totals.missing} tone="danger" />
+      <StatCard
+        label="Missing"
+        value={totals.missing}
+        tone="danger"
+        helper={missingHelper}
+      />
     </section>
   );
 }

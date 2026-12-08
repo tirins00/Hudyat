@@ -1,12 +1,51 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const {
+  mockWriteBatch,
+  mockDoc,
+  mockCollection,
+  mockQuery,
+  mockWhere,
+  mockGetDocs,
+  mockServerTimestamp,
+} = vi.hoisted(() => ({
+  mockWriteBatch: vi.fn(),
+  mockDoc: vi.fn((...args) => ({ path: args.slice(1).join('/') })),
+  mockCollection: vi.fn((...args) => ({ path: args.slice(1).join('/') })),
+  mockQuery: vi.fn((...args) => ({ queryArgs: args })),
+  mockWhere: vi.fn((...args) => ({ whereArgs: args })),
+  mockGetDocs: vi.fn(),
+  mockServerTimestamp: vi.fn(() => 'SERVER_TIMESTAMP'),
+}));
+
+vi.mock('../src/firebase/config.js', () => ({ db: {} }));
+
+vi.mock('firebase/firestore', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    writeBatch: (...args) => mockWriteBatch(...args),
+    doc: (...args) => mockDoc(...args),
+    collection: (...args) => mockCollection(...args),
+    query: (...args) => mockQuery(...args),
+    where: (...args) => mockWhere(...args),
+    getDocs: (...args) => mockGetDocs(...args),
+    serverTimestamp: (...args) => mockServerTimestamp(...args),
+  };
+});
+
 import {
   SAMPLE_ROSTER_CSV,
   SAMPLE_SCHEDULE_CSV,
+  importRosterToFirestore,
   parseRosterCsv,
   parseScheduleCsv,
 } from '../src/services/RosterImporter.js';
 
 describe('RosterImporter', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
   describe('parseRosterCsv', () => {
     it('parses a valid roster CSV with zero errors', () => {
       const csv = [
@@ -156,6 +195,142 @@ describe('RosterImporter', () => {
       const { rows, errors } = parseScheduleCsv(SAMPLE_SCHEDULE_CSV);
       expect(errors).toEqual([]);
       expect(rows.length).toBeGreaterThanOrEqual(12);
+    });
+  });
+
+  describe('importRosterToFirestore', () => {
+    it('reuses existing Auth UID for email-matched users in both users and enrollments, and falls back to synthetic ID only when unmatched', async () => {
+      const batchSetCalls = [];
+      const mockCommit = vi.fn().mockResolvedValue(undefined);
+      mockWriteBatch.mockReturnValue({
+        set: vi.fn((ref, data, options) => {
+          batchSetCalls.push({ ref, data, options });
+        }),
+        commit: mockCommit,
+      });
+
+      mockGetDocs.mockImplementation(async (q) => {
+        const filters = (q?.queryArgs || []).slice(1);
+        const emailFilter = filters.find(
+          (f) => f?.whereArgs?.[0] === 'email' && f?.whereArgs?.[1] === '==',
+        );
+        const queriedEmail = emailFilter?.whereArgs?.[2];
+
+        if (queriedEmail === 'ana.cruz@cit.edu') {
+          return {
+            docs: [
+              {
+                id: 'student__cit-u__2024-00101',
+                data: () => ({ email: 'ana.cruz@cit.edu', campusId: 'cit-u' }),
+              },
+              {
+                id: 'authUidAna123',
+                data: () => ({ email: 'ana.cruz@cit.edu', campusId: 'cit-u' }),
+              },
+            ],
+          };
+        }
+
+        return { docs: [] };
+      });
+
+      const summary = await importRosterToFirestore({
+        campusId: 'cit-u',
+        rows: [
+          {
+            studentNo: '2024-00101',
+            name: 'Ana Marie Cruz',
+            email: 'Ana.Cruz@CIT.EDU',
+            sectionName: 'BSIT-3A',
+          },
+          {
+            studentNo: '2024-00102',
+            name: 'Ben Reyes',
+            email: 'ben.reyes@cit.edu',
+            sectionName: 'BSIT-3A',
+          },
+        ],
+      });
+
+      expect(summary).toEqual({
+        sectionsCount: 1,
+        studentsCount: 2,
+        enrollmentsCount: 2,
+      });
+      expect(mockCommit).toHaveBeenCalledTimes(1);
+
+      // Verify campus + normalized lowercase email queries were issued
+      expect(mockWhere).toHaveBeenCalledWith('campusId', '==', 'cit-u');
+      expect(mockWhere).toHaveBeenCalledWith('email', '==', 'ana.cruz@cit.edu');
+      expect(mockWhere).toHaveBeenCalledWith('email', '==', 'ben.reyes@cit.edu');
+
+      // Existing email-matched user reuses real Auth UID in users/{existingUid}
+      const existingUserWrite = batchSetCalls.find(
+        (call) => call.ref.path === 'users/authUidAna123',
+      );
+      expect(existingUserWrite).toBeDefined();
+      expect(existingUserWrite.options).toEqual({ merge: true });
+      expect(existingUserWrite.data).toEqual({
+        uid: 'authUidAna123',
+        email: 'ana.cruz@cit.edu',
+        displayName: 'Ana Marie Cruz',
+        studentNumber: '2024-00101',
+        studentNo: '2024-00101',
+        role: 'student',
+        active: true,
+        campusId: 'cit-u',
+        updatedAt: 'SERVER_TIMESTAMP',
+      });
+
+      // Must NOT create a synthetic user doc for the email-matched student
+      const syntheticAnaWrite = batchSetCalls.find(
+        (call) => call.ref.path === 'users/student__cit-u__2024-00101',
+      );
+      expect(syntheticAnaWrite).toBeUndefined();
+
+      // Existing email-matched user reuses real Auth UID in enrollments
+      const existingEnrollmentWrite = batchSetCalls.find(
+        (call) =>
+          call.ref.path === 'enrollments/cit-u__bsit-3a__authUidAna123',
+      );
+      expect(existingEnrollmentWrite).toBeDefined();
+      expect(existingEnrollmentWrite.options).toEqual({ merge: true });
+      expect(existingEnrollmentWrite.data).toEqual({
+        id: 'cit-u__bsit-3a__authUidAna123',
+        campusId: 'cit-u',
+        sectionId: 'cit-u__bsit-3a',
+        studentUid: 'authUidAna123',
+        enrolledAt: 'SERVER_TIMESTAMP',
+      });
+
+      // Unmatched email falls back to synthetic student ID in both users and enrollments
+      const fallbackUserWrite = batchSetCalls.find(
+        (call) => call.ref.path === 'users/student__cit-u__2024-00102',
+      );
+      expect(fallbackUserWrite).toBeDefined();
+      expect(fallbackUserWrite.data).toMatchObject({
+        uid: 'student__cit-u__2024-00102',
+        email: 'ben.reyes@cit.edu',
+        displayName: 'Ben Reyes',
+        studentNo: '2024-00102',
+        studentNumber: '2024-00102',
+        role: 'student',
+        active: true,
+        campusId: 'cit-u',
+      });
+
+      const fallbackEnrollmentWrite = batchSetCalls.find(
+        (call) =>
+          call.ref.path ===
+          'enrollments/cit-u__bsit-3a__student__cit-u__2024-00102',
+      );
+      expect(fallbackEnrollmentWrite).toBeDefined();
+      expect(fallbackEnrollmentWrite.data).toMatchObject({
+        id: 'cit-u__bsit-3a__student__cit-u__2024-00102',
+        campusId: 'cit-u',
+        sectionId: 'cit-u__bsit-3a',
+        studentUid: 'student__cit-u__2024-00102',
+      });
     });
   });
 });

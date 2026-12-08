@@ -244,7 +244,7 @@ describe('HeadcountService', () => {
       mapNodes,
     });
 
-    const groups = service.counts();
+    const groups = service.counts(afterDeadline);
     expect(groups).toEqual([
       {
         key: 'sec-g1',
@@ -256,6 +256,7 @@ describe('HeadcountService', () => {
         expected: 3,
         accounted: 2,
         pending: 1,
+        unaccounted: 1,
         missing: 1,
         late: 0,
       },
@@ -269,15 +270,17 @@ describe('HeadcountService', () => {
         expected: 2,
         accounted: 1,
         pending: 0,
+        unaccounted: 1,
         missing: 1,
         late: 0,
       },
     ]);
 
-    expect(service.totals()).toEqual({
+    expect(service.totals(afterDeadline)).toEqual({
       expected: 5,
       accounted: 3,
       pending: 1,
+      unaccounted: 2,
       missing: 2,
       late: 0,
     });
@@ -389,10 +392,11 @@ describe('HeadcountService', () => {
       mapNodes,
     });
 
-    expect(service.totals()).toEqual({
+    expect(service.totals(afterDeadline)).toEqual({
       expected: 2,
       accounted: 2,
       pending: 0,
+      unaccounted: 0,
       missing: 0,
       late: 1,
     });
