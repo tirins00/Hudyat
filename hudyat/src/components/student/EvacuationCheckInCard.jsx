@@ -15,7 +15,7 @@ const EVACUATION_SAFETY_STEPS = Object.freeze([
 
 /**
  * Phase 2 (Evacuate) assembly QR check-in flow wrapping `<QrCameraScanner>`,
- * `<ManualAssemblyFallback>`, evacuation checklist, and arrival confirmation.
+ * `<ManualAssemblyFallback>`, numbered safety instructions, and arrival confirmation.
  */
 export default function EvacuationCheckInCard({
   expectedCampusId,
@@ -29,8 +29,6 @@ export default function EvacuationCheckInCard({
   verifiedScan,
   onResetScan,
   scanError,
-  completedSteps,
-  onToggleStep,
   note,
   onNoteChange,
   submitting,
@@ -113,38 +111,24 @@ export default function EvacuationCheckInCard({
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <Card title="2. Evacuation Safety Steps">
-          <ul className="space-y-2.5">
-            {EVACUATION_SAFETY_STEPS.map((step, idx) => {
-              const checked = completedSteps.includes(step.id);
-              return (
-                <li
-                  key={step.id}
-                  className={`flex items-start gap-3 rounded-xl border px-3.5 py-3 ${
-                    checked
-                      ? 'border-emerald-300 bg-emerald-50/80'
-                      : 'border-slate-200 bg-white'
-                  }`}
+          <ol className="space-y-2.5">
+            {EVACUATION_SAFETY_STEPS.map((step, idx) => (
+              <li
+                key={step.id}
+                className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-3"
+              >
+                <span
+                  aria-hidden="true"
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white"
                 >
-                  <span
-                    className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${
-                      checked ? 'bg-emerald-700' : 'bg-slate-800'
-                    }`}
-                  >
-                    {idx + 1}
-                  </span>
-                  <label className="flex items-center gap-2.5 text-sm font-semibold text-slate-900 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => onToggleStep(step.id)}
-                      className="h-5 w-5 accent-slate-950"
-                    />
-                    <span>{step.label}</span>
-                  </label>
-                </li>
-              );
-            })}
-          </ul>
+                  {idx + 1}
+                </span>
+                <span className="text-sm font-semibold text-slate-900">
+                  {step.label}
+                </span>
+              </li>
+            ))}
+          </ol>
         </Card>
 
         <Card

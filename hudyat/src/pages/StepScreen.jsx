@@ -102,7 +102,6 @@ export default function StepScreen({
   const [campusNodes, setCampusNodes] = useState(() => [
     ...CIT_U_SEED_DATA.mapNodes,
   ]);
-  const [completedSteps, setCompletedSteps] = useState(['dch', 'stairs']);
   const [note, setNote] = useState('');
 
   const [showManualFallback, setShowManualFallback] = useState(false);
@@ -172,14 +171,6 @@ export default function StepScreen({
         });
       });
     }
-  }
-
-  function toggleStep(stepId) {
-    setCompletedSteps((prev) =>
-      prev.includes(stepId)
-        ? prev.filter((id) => id !== stepId)
-        : [...prev, stepId],
-    );
   }
 
   function handleQrDecoded(rawText) {
@@ -262,7 +253,7 @@ export default function StepScreen({
         },
       );
       setSavedState({ key: drillPhaseKey, response: res });
-      DrillAlertLoop.stop({ silenceCurrentKey: true });
+      DrillAlertLoop.stop({ silenceCurrentKey: true, eventKey: drillPhaseKey });
       vibrationService.vibrateStepConfirmed();
     } catch (err) {
       setError(
@@ -300,7 +291,7 @@ export default function StepScreen({
     const uid = user?.uid || 'demo-student';
     const arrivalMethod =
       verifiedScan?.method === 'manual_code' ? 'manual_code' : 'qr';
-    const stepsToSave = Array.from(new Set([...completedSteps, 'assembly']));
+    const stepsToSave = ['dch', 'stairs', 'assembly'];
 
     setSubmitting(true);
     try {
@@ -330,7 +321,7 @@ export default function StepScreen({
       ]);
 
       setSavedState({ key: drillPhaseKey, response: res });
-      DrillAlertLoop.stop({ silenceCurrentKey: true });
+      DrillAlertLoop.stop({ silenceCurrentKey: true, eventKey: drillPhaseKey });
       vibrationService.vibrateStepConfirmed();
     } catch (err) {
       setError(err?.message || 'Failed to save safe arrival confirmation.');
@@ -392,8 +383,6 @@ export default function StepScreen({
               setScanErrorState(null);
             }}
             scanError={scanError}
-            completedSteps={completedSteps}
-            onToggleStep={toggleStep}
             note={note}
             onNoteChange={setNote}
             submitting={submitting}

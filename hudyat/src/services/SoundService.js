@@ -15,6 +15,7 @@ export const ALERT_PULSE_DURATION_MS = 1800;
 export const ALERT_PAUSE_DURATION_MS = 2700;
 export const ALERT_REPEAT_CYCLE_MS =
   ALERT_PULSE_DURATION_MS + ALERT_PAUSE_DURATION_MS;
+export const AUDIO_RESUME_TIMEOUT_MS = 150;
 
 function getDefaultAudioContextCtor() {
   if (typeof window === 'undefined') {
@@ -34,11 +35,24 @@ export class SoundServiceImpl {
     this._activeNodes = new Set();
     this._activeTimers = new Set();
     this._repeatIntervalId = null;
+    this._repeatPhase = null;
     this._playRequestId = 0;
   }
 
   isSupported() {
     return typeof this._audioContextCtor === 'function';
+  }
+
+  getContextState() {
+    return this._ctx ? this._ctx.state : 'uninitialized';
+  }
+
+  isRunning() {
+    return Boolean(this._ctx && this._ctx.state === 'running');
+  }
+
+  isSuspended() {
+    return Boolean(this._ctx && this._ctx.state === 'suspended');
   }
 
   isMuted() {
@@ -98,7 +112,13 @@ export class SoundServiceImpl {
 
     try {
       if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-        Promise.resolve(ctx.resume()).catch(() => {});
+        Promise.resolve(ctx.resume())
+          .then(() => {
+            if (ctx.state === 'running') {
+              this._unlocked = true;
+            }
+          })
+          .catch(() => {});
       }
 
       // Play a 1-sample silent buffer once to reliably unlock Android/iOS WebViews.
@@ -116,7 +136,9 @@ export class SoundServiceImpl {
           source.start(0);
         }
       }
-      this._unlocked = true;
+      if (ctx.state === 'running') {
+        this._unlocked = true;
+      }
       return true;
     } catch {
       return false;
@@ -157,6 +179,7 @@ export class SoundServiceImpl {
       clearInterval(this._repeatIntervalId);
       this._repeatIntervalId = null;
     }
+    this._repeatPhase = null;
 
     for (const timerId of this._activeTimers) {
       clearTimeout(timerId);
@@ -189,6 +212,8 @@ export class SoundServiceImpl {
       } else {
         gain.gain.setValueAtTime(peakGain, startTime);
       }
+    } else if (gain.gain) {
+      gain.gain.value = peakGain;
     }
 
     osc.connect(gain);
@@ -301,14 +326,14 @@ export class SoundServiceImpl {
           frequency: 960,
           startTime: baseTime + offset,
           duration: halfDur,
-          peakGain: 0.18,
+          peakGain: 0.24,
         });
         this._scheduleTone(ctx, {
           type: 'sawtooth',
           frequency: 640,
           startTime: baseTime + offset + halfDur,
           duration: halfDur,
-          peakGain: 0.18,
+          peakGain: 0.24,
         });
         offset += dur + gapDur;
       }
@@ -343,14 +368,14 @@ export class SoundServiceImpl {
         frequency: 820,
         startTime: start,
         duration: 0.8,
-        peakGain: 0.15,
+        peakGain: 0.22,
       });
       this._scheduleTone(ctx, {
         type: 'triangle',
         frequency: 615,
         startTime: start,
         duration: 0.8,
-        peakGain: 0.1,
+        peakGain: 0.15,
       });
     }
   }
@@ -359,40 +384,91 @@ export class SoundServiceImpl {
    * Plays a single ~1.8s alert pulse burst. Gracefully returns `false` without
    * throwing if muted, unsupported, or blocked by browser autoplay policy.
    */
-  async playAlertPulse(phase) {
+  playAlertPulse(phase, { resumeTimeoutMs = AUDIO_RESUME_TIMEOUT_MS } = {}) {
     if (this._muted) {
-      return false;
+      return Promise.resolve(false);
     }
 
     const ctx = this._ensureContext();
     if (!ctx) {
-      return false;
+      return Promise.resolve(false);
     }
 
     this._stopActiveNodes();
     this._playRequestId += 1;
     const requestId = this._playRequestId;
 
-    try {
-      if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-        await ctx.resume();
-      }
-
+    const finalizePlay = () => {
       if (
         requestId !== this._playRequestId ||
         this._muted ||
-        ctx.state === 'suspended'
+        ctx.state !== 'running'
       ) {
         return false;
       }
 
+      this._unlocked = true;
       const now = typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
       const baseTime = now + SCHEDULE_LOOKAHEAD_SEC;
       this._schedulePulsePattern(ctx, phase, baseTime);
       return true;
-    } catch {
-      return false;
+    };
+
+    if (ctx.state === 'running') {
+      try {
+        return Promise.resolve(finalizePlay());
+      } catch {
+        return Promise.resolve(false);
+      }
     }
+
+    if (ctx.state === 'closed' || typeof ctx.resume !== 'function') {
+      return Promise.resolve(false);
+    }
+
+    return new Promise((resolve) => {
+      let settled = false;
+      let timerId = null;
+
+      const finish = (value) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        if (timerId !== null) {
+          clearTimeout(timerId);
+          timerId = null;
+        }
+        resolve(value);
+      };
+
+      if (resumeTimeoutMs > 0) {
+        timerId = setTimeout(() => {
+          try {
+            finish(finalizePlay());
+          } catch {
+            finish(false);
+          }
+        }, resumeTimeoutMs);
+      }
+
+      try {
+        Promise.resolve(ctx.resume()).then(
+          () => {
+            try {
+              finish(finalizePlay());
+            } catch {
+              finish(false);
+            }
+          },
+          () => {
+            finish(false);
+          },
+        );
+      } catch {
+        finish(false);
+      }
+    });
   }
 
   /**
@@ -412,17 +488,29 @@ export class SoundServiceImpl {
       return false;
     }
 
+    this._repeatPhase = phase;
     const cycleMs = Math.max(500, Number(pulseMs) + Number(pauseMs));
     if (!this._muted) {
-      void this.playAlertPulse(phase);
+      void this.playAlertPulse(this._repeatPhase);
     }
 
     this._repeatIntervalId = setInterval(() => {
-      if (!this._muted) {
-        void this.playAlertPulse(phase);
+      if (!this._muted && this._repeatPhase) {
+        void this.playAlertPulse(this._repeatPhase);
       }
     }, cycleMs);
 
+    return true;
+  }
+
+  updateRepeatingPhase(phase) {
+    if (this._repeatIntervalId === null) {
+      return false;
+    }
+    this._repeatPhase = phase;
+    if (!this._muted) {
+      void this.playAlertPulse(this._repeatPhase);
+    }
     return true;
   }
 

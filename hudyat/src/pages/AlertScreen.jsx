@@ -25,7 +25,6 @@ const PHASE_ALERT_COPY = Object.freeze({
     title: 'EARTHQUAKE DRILL ALERT',
     instructions:
       'Drop to the floor, take cover under a sturdy desk or table, and hold on until the shaking stops.',
-    hapticSummary: 'Pulse-pause-repeat (1.8s alert burst, 2.7s pause)',
   },
   [DRILL_PHASES.EVACUATE]: {
     badge: 'EVACUATE NOW • NO ELEVATORS',
@@ -34,7 +33,6 @@ const PHASE_ALERT_COPY = Object.freeze({
     title: 'EVACUATION PHASE ACTIVE',
     instructions:
       'Proceed calmly to your designated assembly area using stairwells only. Do not use elevators.',
-    hapticSummary: 'Urgent pulse-pause-repeat (1.8s burst, 2.7s pause)',
   },
   [DRILL_PHASES.ENDED]: {
     badge: 'ALL CLEAR',
@@ -43,7 +41,6 @@ const PHASE_ALERT_COPY = Object.freeze({
     title: 'DRILL ENDED',
     instructions:
       'The drill has concluded. Follow coordinator instructions to return to rooms.',
-    hapticSummary: 'Drill ended — repeating alerts stopped',
   },
 });
 
@@ -80,14 +77,13 @@ export default function AlertScreen({
     });
   }, [soundService]);
 
+  // Subscribe to shared DrillAlertLoop state. Do NOT stop the global loop on
+  // unmount — ActiveDrillWatcher owns app-wide loop teardown so navigating to
+  // Route/Step screens or React StrictMode remounts never kill active alarms.
   useEffect(() => {
-    const unsubscribe = alertLoop.subscribe((nextState) => {
+    return alertLoop.subscribe((nextState) => {
       setAlertLoopState(nextState);
     });
-    return () => {
-      unsubscribe();
-      alertLoop.stop({ silenceCurrentKey: false });
-    };
   }, [alertLoop]);
 
   const phase = drill?.phase || DRILL_PHASES.DCH;
@@ -111,17 +107,33 @@ export default function AlertScreen({
     }
     lastHandledKeyRef.current = eventKey;
 
-    if (claimPhaseAlertTrigger(eventKey)) {
+    claimPhaseAlertTrigger(eventKey);
+    if (typeof alertLoop.updatePhase === 'function') {
+      alertLoop.updatePhase({ phase, eventKey, reAlertIfSilenced: true });
+    } else {
       alertLoop.start({ phase, eventKey });
     }
   }, [drill, phase, isLive, alertLoop]);
+
+  function handleEnableAudio() {
+    soundService.unlockAudio();
+    if (typeof alertLoop.unlockAudio === 'function') {
+      alertLoop.unlockAudio();
+    } else if (isLive && alertLoop.isActive()) {
+      void soundService.playAlertPulse(phase);
+    }
+  }
 
   function handleToggleSoundMute() {
     soundService.unlockAudio();
     const nextMuted = soundService.toggleMuted();
     setSoundMuted(nextMuted);
     if (!nextMuted && isLive && alertLoop.isActive()) {
-      void soundService.playAlertPulse(phase);
+      if (typeof alertLoop.unlockAudio === 'function') {
+        alertLoop.unlockAudio();
+      } else {
+        void soundService.playAlertPulse(phase);
+      }
     }
   }
 
@@ -172,6 +184,7 @@ export default function AlertScreen({
           vibrationSupported={vibrationSupported}
           onToggleSoundMute={handleToggleSoundMute}
           onStopOrReplayAlert={handleStopOrReplayAlert}
+          onEnableAudio={handleEnableAudio}
         />
 
         <AlertActionGrid

@@ -19,6 +19,7 @@ export default function AlertPhaseCard({
   vibrationSupported,
   onToggleSoundMute,
   onStopOrReplayAlert,
+  onEnableAudio,
 }) {
   return (
     <Card
@@ -63,6 +64,25 @@ export default function AlertPhaseCard({
           Alert Cues — Visual &amp; Haptic Always Active
         </p>
 
+        {awaitingAudioUnlock && !soundMuted && audioSupported && alertActive && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-xl border-2 border-amber-700 bg-amber-50 p-3 text-left"
+          >
+            <p className="text-sm font-bold text-slate-950">
+              Browser blocked automatic sound. Visual and haptic alerts are still active.
+            </p>
+            <Button
+              variant="primary"
+              onClick={onEnableAudio || onStopOrReplayAlert}
+              className="min-h-12 shrink-0"
+            >
+              Tap to enable alert sound
+            </Button>
+          </div>
+        )}
+
         <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3">
           <Button
             variant={alertActive ? 'danger' : 'secondary'}
@@ -85,27 +105,6 @@ export default function AlertPhaseCard({
           >
             {soundMuted ? 'Unmute Sound' : 'Mute Sound'}
           </Button>
-        </div>
-
-        <div className="text-xs font-semibold text-slate-700 space-y-1">
-          <p>
-            Sound:{' '}
-            {audioSupported
-              ? soundMuted
-                ? 'Muted (Visual & Haptic Active)'
-                : awaitingAudioUnlock
-                  ? 'Tap anywhere to resume audio (Visual & Haptic Active)'
-                  : alertActive
-                    ? 'Repeating pulse-pause alert active'
-                    : 'Ready'
-              : 'Audio unavailable (Visual & Haptic Active)'}
-          </p>
-          <p>
-            Haptic / Vibration:{' '}
-            {vibrationSupported
-              ? `${alertActive ? 'Repeating' : 'Stopped'} — ${copy.hapticSummary}`
-              : 'Not supported on this device (Visual Active)'}
-          </p>
         </div>
       </Card>
     </Card>

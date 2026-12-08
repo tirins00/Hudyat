@@ -127,6 +127,18 @@ function AppShell({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                {activeDrillBanner.alertActive &&
+                  activeDrillBanner.awaitingAudioUnlock &&
+                  activeDrillBanner.onEnableAudio && (
+                    <button
+                      type="button"
+                      onClick={activeDrillBanner.onEnableAudio}
+                      className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-slate-950 bg-amber-200 px-4 py-2 text-xs sm:text-sm font-extrabold text-slate-950 transition-colors hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white cursor-pointer"
+                    >
+                      Tap to enable alert sound
+                    </button>
+                  )}
+
                 {activeDrillBanner.alertActive && activeDrillBanner.onStopAlert && (
                   <button
                     type="button"

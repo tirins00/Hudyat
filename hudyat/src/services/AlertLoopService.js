@@ -48,9 +48,11 @@ export class DrillAlertLoopImpl {
     this._phase = null;
     this._eventKey = null;
     this._silencedEventKey = null;
+    this._silencedPhase = null;
     this._awaitingAudioUnlock = false;
     this._intervalId = null;
     this._unlockCleanup = null;
+    this._generation = 0;
     this._listeners = new Set();
   }
 
@@ -68,8 +70,14 @@ export class DrillAlertLoopImpl {
     return this._active;
   }
 
-  isSilenced(eventKey) {
-    return Boolean(eventKey && this._silencedEventKey === eventKey);
+  isSilenced(eventKey, phase = null) {
+    if (eventKey && this._silencedEventKey === eventKey) {
+      return true;
+    }
+    if (!eventKey && !this._silencedEventKey && phase && this._silencedPhase === phase) {
+      return true;
+    }
+    return false;
   }
 
   subscribe(listener) {
@@ -103,22 +111,27 @@ export class DrillAlertLoopImpl {
     }
 
     const handleInteraction = () => {
-      this._clearUnlockListener();
       if (!this._active || !this._phase) {
+        this._clearUnlockListener();
         return;
       }
 
+      if (this._soundService?.isMuted?.()) {
+        this._awaitingAudioUnlock = false;
+        this._clearUnlockListener();
+        this._notify();
+        return;
+      }
+
+      // Synchronously invoke unlockAudio() inside the user gesture call stack
+      // so browsers register user activation for AudioContext.resume().
       try {
         this._soundService?.unlockAudio?.();
       } catch {
         // Swallow unlock failures cleanly
       }
 
-      if (!this._soundService?.isMuted?.()) {
-        this._awaitingAudioUnlock = false;
-        this._playSoundPulseSafe(this._phase, { attachOnBlocked: false });
-        this._notify();
-      }
+      this._playSoundPulseSafe(this._phase, { attachOnBlocked: true });
     };
 
     INTERACTION_EVENTS.forEach((eventName) => {
@@ -137,27 +150,67 @@ export class DrillAlertLoopImpl {
     };
   }
 
+  /**
+   * Explicitly unlocks Web Audio from a user gesture (such as clicking the
+   * "Tap to enable alert sound" prompt) and immediately fires an audio pulse
+   * for the active phase without resetting or stopping the alert loop.
+   */
+  unlockAudio() {
+    if (!this._active || !this._phase) {
+      return false;
+    }
+
+    try {
+      this._soundService?.unlockAudio?.();
+    } catch {
+      // Swallow unlock failures cleanly
+    }
+
+    if (!this._soundService?.isMuted?.()) {
+      this._playSoundPulseSafe(this._phase, { attachOnBlocked: true });
+    }
+    return true;
+  }
+
   _playSoundPulseSafe(phase, { attachOnBlocked = true } = {}) {
     if (
       !this._soundService ||
       typeof this._soundService.playAlertPulse !== 'function' ||
       this._soundService.isMuted?.()
     ) {
+      if (this._awaitingAudioUnlock) {
+        this._awaitingAudioUnlock = false;
+        this._clearUnlockListener();
+        this._notify();
+      }
       return;
     }
 
     const runEventKey = this._eventKey;
     const runPhase = phase;
+    const runGeneration = this._generation;
+
+    // Proactively attach global unlock listeners if AudioContext is already suspended
+    // so an immediate click/tap unlocks audio even before resume() times out.
+    if (attachOnBlocked && this._soundService.isSuspended?.()) {
+      this._attachAutoplayUnlockListener();
+    }
 
     Promise.resolve(this._soundService.playAlertPulse(phase))
       .then((played) => {
-        if (!this._active || this._phase !== runPhase || this._eventKey !== runEventKey) {
+        if (
+          !this._active ||
+          this._generation !== runGeneration ||
+          this._phase !== runPhase ||
+          this._eventKey !== runEventKey
+        ) {
           return;
         }
         if (played) {
-          if (this._awaitingAudioUnlock) {
-            this._awaitingAudioUnlock = false;
-            this._clearUnlockListener();
+          const changed = this._awaitingAudioUnlock;
+          this._awaitingAudioUnlock = false;
+          this._clearUnlockListener();
+          if (changed) {
             this._notify();
           }
           return;
@@ -167,22 +220,37 @@ export class DrillAlertLoopImpl {
           this._soundService.isSupported?.() &&
           !this._soundService.isMuted?.()
         ) {
+          const changed = !this._awaitingAudioUnlock;
           this._awaitingAudioUnlock = true;
           this._attachAutoplayUnlockListener();
-          this._notify();
+          if (changed) {
+            this._notify();
+          }
         }
       })
       .catch(() => {
-        if (attachOnBlocked && this._active) {
+        if (
+          attachOnBlocked &&
+          this._active &&
+          this._generation === runGeneration
+        ) {
+          const changed = !this._awaitingAudioUnlock;
           this._awaitingAudioUnlock = true;
           this._attachAutoplayUnlockListener();
-          this._notify();
+          if (changed) {
+            this._notify();
+          }
         }
       });
   }
 
   _triggerPulse(phase) {
-    if (this._vibrationService?.isSupported?.()) {
+    const vibrationSupported =
+      this._vibrationService &&
+      (typeof this._vibrationService.isSupported !== 'function' ||
+        this._vibrationService.isSupported());
+
+    if (vibrationSupported) {
       if (typeof this._vibrationService.vibrateAlertPulse === 'function') {
         this._vibrationService.vibrateAlertPulse(phase);
       } else if (typeof this._vibrationService.vibratePhase === 'function') {
@@ -193,9 +261,27 @@ export class DrillAlertLoopImpl {
     this._playSoundPulseSafe(phase, { attachOnBlocked: true });
   }
 
+  _startInterval() {
+    if (this._intervalId !== null) {
+      clearInterval(this._intervalId);
+      this._intervalId = null;
+    }
+    const cycleMs = Math.max(500, Number(this._pulseMs) + Number(this._pauseMs));
+    this._intervalId = setInterval(() => {
+      if (!this._active || !this._phase) {
+        return;
+      }
+      this._triggerPulse(this._phase);
+    }, cycleMs);
+  }
+
   /**
    * Starts the repeating pulse-pause-repeat drill alert loop for an active drill
    * phase (`dch` or `evacuate`). Calling with `ended` immediately stops all cues.
+   *
+   * Transitions seamlessly when called with a new phase/eventKey (cancelling
+   * the previous phase's tone/vibration immediately and clearing prior silence
+   * so Phase 2 re-alerts even if Phase 1 was silenced).
    */
   start({ phase, eventKey = null, force = false } = {}) {
     if (!isActiveDrillPhase(phase)) {
@@ -203,7 +289,7 @@ export class DrillAlertLoopImpl {
       return false;
     }
 
-    if (!force && eventKey && this._silencedEventKey === eventKey) {
+    if (!force && this.isSilenced(eventKey, phase)) {
       return false;
     }
 
@@ -218,6 +304,7 @@ export class DrillAlertLoopImpl {
 
     // Tear down any previous active cycle cleanly before starting the new phase
     const wasActive = this._active;
+    this._generation += 1;
     if (this._intervalId !== null) {
       clearInterval(this._intervalId);
       this._intervalId = null;
@@ -228,26 +315,68 @@ export class DrillAlertLoopImpl {
       this._vibrationService?.stopVibration?.();
     }
 
-    if (force || (eventKey && this._silencedEventKey !== eventKey)) {
-      this._silencedEventKey = null;
-    }
+    this._silencedEventKey = null;
+    this._silencedPhase = null;
 
     this._active = true;
     this._phase = phase;
     this._eventKey = eventKey;
     this._awaitingAudioUnlock = false;
 
-    this._triggerPulse(phase);
-
-    const cycleMs = Math.max(500, Number(this._pulseMs) + Number(this._pauseMs));
-    this._intervalId = setInterval(() => {
-      if (!this._active) {
-        return;
-      }
-      this._triggerPulse(this._phase);
-    }, cycleMs);
+    this._triggerPulse(this._phase);
+    this._startInterval();
 
     this._notify();
+    return true;
+  }
+
+  /**
+   * Dynamically updates the alert loop when a live drill transitions phases
+   * (e.g. `dch` -> `evacuate`), even while backgrounded. If the previous phase
+   * was silenced, the new phase re-triggers immediately by default.
+   */
+  updatePhase({ phase, eventKey = null, reAlertIfSilenced = true } = {}) {
+    if (!isActiveDrillPhase(phase)) {
+      this.stop({ silenceCurrentKey: false });
+      return false;
+    }
+
+    if (!this._active && !reAlertIfSilenced) {
+      return false;
+    }
+
+    return this.start({ phase, eventKey, force: false });
+  }
+
+  /**
+   * Called when the app returns to foreground after starting an alert in the
+   * background. Re-fires a pulse and refreshes the timer cadence if still active
+   * and not silenced by the user, so suspended background audio/timers resume
+   * immediately on foreground refocus.
+   */
+  resumeOnForeground({ phase = null, eventKey = null } = {}) {
+    const targetPhase = phase || this._phase;
+    const targetEventKey = eventKey || this._eventKey;
+
+    if (!isActiveDrillPhase(targetPhase)) {
+      return false;
+    }
+
+    if (this.isSilenced(targetEventKey, targetPhase)) {
+      return false;
+    }
+
+    if (
+      !this._active ||
+      this._phase !== targetPhase ||
+      this._eventKey !== targetEventKey
+    ) {
+      return this.start({ phase: targetPhase, eventKey: targetEventKey });
+    }
+
+    this._generation += 1;
+    this._triggerPulse(this._phase);
+    this._startInterval();
     return true;
   }
 
@@ -256,9 +385,17 @@ export class DrillAlertLoopImpl {
    * gain nodes, cancels vibration (`navigator.vibrate(0)`), and removes any
    * autoplay unlock listeners.
    */
-  stop({ silenceCurrentKey = false } = {}) {
-    if (silenceCurrentKey && this._eventKey) {
-      this._silencedEventKey = this._eventKey;
+  stop({ silenceCurrentKey = false, eventKey = null } = {}) {
+    this._generation += 1;
+
+    if (silenceCurrentKey) {
+      const keyToSilence = eventKey || this._eventKey;
+      if (keyToSilence) {
+        this._silencedEventKey = keyToSilence;
+      }
+      if (this._phase) {
+        this._silencedPhase = this._phase;
+      }
     }
 
     if (this._intervalId !== null) {
@@ -287,6 +424,7 @@ export class DrillAlertLoopImpl {
     this.stop({ silenceCurrentKey: false });
     this._eventKey = null;
     this._silencedEventKey = null;
+    this._silencedPhase = null;
     this._notify();
   }
 }

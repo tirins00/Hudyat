@@ -77,6 +77,7 @@ export class VibrationServiceImpl {
     this._haptics = hapticsRef === undefined ? getDefaultHaptics() : hapticsRef;
     this._activeTimers = new Set();
     this._repeatIntervalId = null;
+    this._repeatPhase = null;
     this._sequenceId = 0;
   }
 
@@ -93,6 +94,7 @@ export class VibrationServiceImpl {
       clearInterval(this._repeatIntervalId);
       this._repeatIntervalId = null;
     }
+    this._repeatPhase = null;
   }
 
   _clearTimers() {
@@ -101,6 +103,28 @@ export class VibrationServiceImpl {
       clearTimeout(timerId);
     }
     this._activeTimers.clear();
+  }
+
+  _triggerHapticsPulse(duration) {
+    try {
+      Promise.resolve(this._haptics.vibrate({ duration })).catch(() => {
+        if (this._hasNavigatorVibrate()) {
+          try {
+            this._navigator.vibrate(duration);
+          } catch {
+            // Ignore fallback vibration errors
+          }
+        }
+      });
+    } catch {
+      if (this._hasNavigatorVibrate()) {
+        try {
+          this._navigator.vibrate(duration);
+        } catch {
+          // Ignore fallback vibration errors
+        }
+      }
+    }
   }
 
   _runHapticsSequence(pattern) {
@@ -120,22 +144,14 @@ export class VibrationServiceImpl {
       if (duration > 0) {
         triggeredAny = true;
         if (offsetMs === 0) {
-          try {
-            Promise.resolve(this._haptics.vibrate({ duration })).catch(() => {});
-          } catch {
-            // Swallow native haptics bridge errors
-          }
+          this._triggerHapticsPulse(duration);
         } else {
           const timerId = setTimeout(() => {
             this._activeTimers.delete(timerId);
             if (this._sequenceId !== runId) {
               return;
             }
-            try {
-              Promise.resolve(this._haptics.vibrate({ duration })).catch(() => {});
-            } catch {
-              // Swallow native haptics bridge errors
-            }
+            this._triggerHapticsPulse(duration);
           }, offsetMs);
           this._activeTimers.add(timerId);
         }
@@ -190,14 +206,25 @@ export class VibrationServiceImpl {
     }
 
     this._clearRepeatTimer();
+    this._repeatPhase = phase;
     const cycleMs = Math.max(500, Number(pulseMs) + Number(pauseMs));
-    this.vibrateAlertPulse(phase);
+    this.vibrateAlertPulse(this._repeatPhase);
 
     this._repeatIntervalId = setInterval(() => {
-      this.vibrateAlertPulse(phase);
+      if (this._repeatPhase) {
+        this.vibrateAlertPulse(this._repeatPhase);
+      }
     }, cycleMs);
 
     return true;
+  }
+
+  updateRepeatingPhase(phase) {
+    if (this._repeatIntervalId === null) {
+      return false;
+    }
+    this._repeatPhase = phase;
+    return this.vibrateAlertPulse(this._repeatPhase);
   }
 
   vibrateAlert(phase = null) {
