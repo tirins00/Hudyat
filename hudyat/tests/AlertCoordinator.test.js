@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   claimPhaseAlertTrigger,
+  createDrillAlertCoordinator,
   findActiveDrillForCampus,
   findLatestDrillForCampus,
   getDrillPhaseEventKey,
@@ -66,5 +67,66 @@ describe('AlertCoordinator', () => {
     markPhaseAlertTriggered(key, 1000);
     expect(wasPhaseAlertRecentlyTriggered(key, 4000, 2500)).toBe(true);
     expect(wasPhaseAlertRecentlyTriggered(key, 4000, 6000)).toBe(false);
+  });
+
+  it('coordinates background notifications, live phase transitions, and All Clear teardown on drill end', () => {
+    const alertLoop = {
+      active: false,
+      phase: null,
+      isActive() {
+        return this.active;
+      },
+      getState() {
+        return { active: this.active, phase: this.phase };
+      },
+      updatePhase: vi.fn(({ phase }) => {
+        alertLoop.active = true;
+        alertLoop.phase = phase;
+        return true;
+      }),
+      resumeOnForeground: vi.fn(() => true),
+      stop: vi.fn(() => {
+        alertLoop.active = false;
+        alertLoop.phase = null;
+      }),
+    };
+    const sendPhaseLocalNotification = vi.fn(async () => true);
+
+    const coordinator = createDrillAlertCoordinator({
+      alertLoop,
+      localNotificationService: { sendPhaseLocalNotification },
+      getCampusId: () => 'cit-u',
+      isBackgrounded: () => true,
+    });
+
+    coordinator.handleDrillsSnapshot([
+      { id: 'd9', campusId: 'cit-u', phase: DRILL_PHASES.DCH, title: 'Q4 Drill' },
+    ]);
+    expect(alertLoop.updatePhase).toHaveBeenCalledWith({
+      phase: DRILL_PHASES.DCH,
+      eventKey: 'd9:dch',
+      reAlertIfSilenced: true,
+    });
+    expect(sendPhaseLocalNotification).toHaveBeenCalledTimes(1);
+
+    coordinator.handleDrillsSnapshot([
+      { id: 'd9', campusId: 'cit-u', phase: DRILL_PHASES.EVACUATE, title: 'Q4 Drill' },
+    ]);
+    expect(alertLoop.updatePhase).toHaveBeenCalledWith({
+      phase: DRILL_PHASES.EVACUATE,
+      eventKey: 'd9:evacuate',
+      reAlertIfSilenced: true,
+    });
+    expect(sendPhaseLocalNotification).toHaveBeenCalledTimes(2);
+
+    coordinator.handleDrillsSnapshot([
+      { id: 'd9', campusId: 'cit-u', phase: DRILL_PHASES.ENDED, title: 'Q4 Drill' },
+    ]);
+    expect(alertLoop.stop).toHaveBeenCalledWith({ silenceCurrentKey: false });
+    expect(sendPhaseLocalNotification).toHaveBeenLastCalledWith({
+      drillId: 'd9',
+      phase: DRILL_PHASES.ENDED,
+      title: 'Q4 Drill',
+    });
   });
 });

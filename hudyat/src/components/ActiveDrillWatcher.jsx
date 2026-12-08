@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ActiveDrillBannerContext } from './layout/ActiveDrillContext.js';
 import { useAuth } from '../routes/authContext.js';
 import {
-  claimPhaseAlertTrigger,
+  createDrillAlertCoordinator,
   findActiveDrillForCampus,
   getDrillPhaseEventKey,
 } from '../services/AlertCoordinator.js';
@@ -47,25 +47,31 @@ export default function ActiveDrillWatcher({
   const location = useLocation();
   const [drills, setDrills] = useState([]);
   const [foregroundResumeTick, setForegroundResumeTick] = useState(0);
-  const [alertLoopActive, setAlertLoopActive] = useState(() =>
-    alertLoop.isActive(),
+  const [alertLoopState, setAlertLoopState] = useState(() =>
+    typeof alertLoop.getState === 'function'
+      ? alertLoop.getState()
+      : { active: Boolean(alertLoop.isActive?.()), awaitingAudioUnlock: false },
   );
 
   const isStudent = !loading && user?.role === ROLES.STUDENT;
   const campusId = user?.campusId || 'cit-u';
   const onAlertPage = isAlertRoute(location.pathname);
 
-  const isAppActiveRef = useRef(true);
-  const lastAlertedKeyRef = useRef(null);
-  const lastForegroundAlertedKeyRef = useRef(null);
-  const lastNotifiedKeyRef = useRef(null);
+  const isAppActiveRef = useRef(
+    typeof document === 'undefined' ? true : !document.hidden,
+  );
+  const campusIdRef = useRef(campusId);
   const lastRedirectedKeyRef = useRef(null);
-  const trackedActiveDrillIdRef = useRef(null);
+  const coordinatorRef = useRef(null);
 
-  // Sync repeating alert loop state and guarantee full cleanup on unmount.
+  useEffect(() => {
+    campusIdRef.current = campusId;
+  }, [campusId]);
+
+  // Sync repeating alert loop state and guarantee full cleanup on app unmount.
   useEffect(() => {
     const unsubscribe = alertLoop.subscribe((state) => {
-      setAlertLoopActive(state.active);
+      setAlertLoopState(state);
     });
     return () => {
       unsubscribe();
@@ -75,6 +81,12 @@ export default function ActiveDrillWatcher({
 
   const handleStopAlert = useCallback(() => {
     alertLoop.stop({ silenceCurrentKey: true });
+  }, [alertLoop]);
+
+  const handleEnableAudio = useCallback(() => {
+    if (typeof alertLoop.unlockAudio === 'function') {
+      alertLoop.unlockAudio();
+    }
   }, [alertLoop]);
 
   // Initialize native local notifications & listen for notification tap actions.
@@ -121,6 +133,11 @@ export default function ActiveDrillWatcher({
       return Promise.resolve(handle.remove()).catch(() => {});
     };
 
+    const onForeground = () => {
+      coordinatorRef.current?.handleForegroundResume();
+      setForegroundResumeTick((tick) => tick + 1);
+    };
+
     if (
       isNativeApp() &&
       capacitorApp &&
@@ -134,7 +151,7 @@ export default function ActiveDrillWatcher({
           const active = Boolean(isActive);
           isAppActiveRef.current = active;
           if (active) {
-            setForegroundResumeTick((tick) => tick + 1);
+            onForeground();
           }
         }),
       )
@@ -149,9 +166,13 @@ export default function ActiveDrillWatcher({
     }
 
     const handleVisibilityChange = () => {
-      if (typeof document !== 'undefined' && !document.hidden) {
-        isAppActiveRef.current = true;
-        setForegroundResumeTick((tick) => tick + 1);
+      if (typeof document === 'undefined') {
+        return;
+      }
+      const active = !document.hidden;
+      isAppActiveRef.current = active;
+      if (active) {
+        onForeground();
       }
     };
 
@@ -168,27 +189,49 @@ export default function ActiveDrillWatcher({
     };
   }, [isStudent, capacitorApp]);
 
+  // Subscribe to Firestore drills and trigger alerts directly inside the snapshot
+  // callback so backgrounded Android/WebView sessions fire haptics, audio, and
+  // native local notifications immediately without waiting for foreground paint.
   useEffect(() => {
     if (!isStudent) {
-      lastAlertedKeyRef.current = null;
-      lastForegroundAlertedKeyRef.current = null;
-      lastNotifiedKeyRef.current = null;
       lastRedirectedKeyRef.current = null;
-      trackedActiveDrillIdRef.current = null;
+      coordinatorRef.current?.reset({ stopLoop: true });
+      coordinatorRef.current = null;
       alertLoop.stop({ silenceCurrentKey: false });
       return undefined;
     }
 
-    return drillService.subscribeToDrills((list) => {
-      setDrills(Array.isArray(list) ? list : []);
+    const coordinator = createDrillAlertCoordinator({
+      alertLoop,
+      localNotificationService,
+      getCampusId: () => campusIdRef.current,
+      isBackgrounded: () =>
+        !isAppActiveRef.current ||
+        (typeof document !== 'undefined' && Boolean(document.hidden)),
     });
-  }, [isStudent, drillService, alertLoop]);
+    coordinatorRef.current = coordinator;
+
+    const unsubscribe = drillService.subscribeToDrills((list) => {
+      const nextDrills = Array.isArray(list) ? list : [];
+      coordinator.handleDrillsSnapshot(nextDrills);
+      setDrills(nextDrills);
+    });
+
+    return () => {
+      unsubscribe();
+      coordinator.reset({ stopLoop: false });
+      if (coordinatorRef.current === coordinator) {
+        coordinatorRef.current = null;
+      }
+    };
+  }, [isStudent, drillService, alertLoop, localNotificationService]);
 
   const activeDrill = isStudent
     ? findActiveDrillForCampus(drills, campusId)
     : null;
 
-  // Handle active drill start, phase changes, background notifications, foreground resume, and all-clear.
+  // Handle foreground navigation to AlertScreen (initial arrival OR resumed from background)
+  // and re-evaluate snapshots if the user's campusId changes after subscription.
   useEffect(() => {
     if (!isStudent) {
       return;
@@ -198,81 +241,28 @@ export default function ActiveDrillWatcher({
       !isAppActiveRef.current ||
       (typeof document !== 'undefined' && Boolean(document.hidden));
 
-    if (activeDrill) {
-      trackedActiveDrillIdRef.current = activeDrill.id;
-      const eventKey = getDrillPhaseEventKey(activeDrill);
-
-      if (eventKey) {
-        if (isBackgrounded) {
-          if (lastNotifiedKeyRef.current !== eventKey) {
-            lastNotifiedKeyRef.current = eventKey;
-            void localNotificationService.sendPhaseLocalNotification({
-              drillId: activeDrill.id,
-              phase: activeDrill.phase,
-              title: activeDrill.title,
-            });
-          }
-
-          if (lastAlertedKeyRef.current !== eventKey) {
-            lastAlertedKeyRef.current = eventKey;
-            if (claimPhaseAlertTrigger(eventKey)) {
-              alertLoop.start({ phase: activeDrill.phase, eventKey });
-            }
-          }
-          return;
-        }
-
-        // Foreground execution (initial arrival OR resumed from background)
-        if (lastForegroundAlertedKeyRef.current !== eventKey) {
-          const alreadyClaimedWhileBackgrounded =
-            lastAlertedKeyRef.current === eventKey;
-          lastAlertedKeyRef.current = eventKey;
-          lastForegroundAlertedKeyRef.current = eventKey;
-
-          if (
-            alreadyClaimedWhileBackgrounded ||
-            claimPhaseAlertTrigger(eventKey)
-          ) {
-            alertLoop.start({ phase: activeDrill.phase, eventKey });
-          }
-        }
-
-        if (lastRedirectedKeyRef.current !== eventKey) {
-          lastRedirectedKeyRef.current = eventKey;
-          if (!onAlertPage) {
-            navigate('/student/alert', {
-              state: {
-                drillId: activeDrill.id,
-                phase: activeDrill.phase,
-                autoAlert: true,
-              },
-            });
-          }
-        }
-      }
+    if (!activeDrill) {
       return;
     }
 
-    // No active drill (standby or transitioned to ENDED): immediately stop repeating alerts.
-    alertLoop.stop({ silenceCurrentKey: false });
+    const eventKey = getDrillPhaseEventKey(activeDrill);
+    if (!eventKey || isBackgrounded) {
+      return;
+    }
 
-    const previousDrillId = trackedActiveDrillIdRef.current;
-    if (previousDrillId) {
-      const endedDrill = drills.find(
-        (d) => d.id === previousDrillId && d.phase === DRILL_PHASES.ENDED,
-      );
-      if (endedDrill) {
-        const endedKey = getDrillPhaseEventKey(endedDrill);
-        if (endedKey && isBackgrounded && lastNotifiedKeyRef.current !== endedKey) {
-          lastNotifiedKeyRef.current = endedKey;
-          void localNotificationService.sendPhaseLocalNotification({
-            drillId: endedDrill.id,
-            phase: DRILL_PHASES.ENDED,
-            title: endedDrill.title,
-          });
-        }
+    coordinatorRef.current?.handleForegroundResume(drills);
+
+    if (lastRedirectedKeyRef.current !== eventKey) {
+      lastRedirectedKeyRef.current = eventKey;
+      if (!onAlertPage) {
+        navigate('/student/alert', {
+          state: {
+            drillId: activeDrill.id,
+            phase: activeDrill.phase,
+            autoAlert: true,
+          },
+        });
       }
-      trackedActiveDrillIdRef.current = null;
     }
   }, [
     isStudent,
@@ -281,9 +271,10 @@ export default function ActiveDrillWatcher({
     onAlertPage,
     foregroundResumeTick,
     navigate,
-    alertLoop,
-    localNotificationService,
   ]);
+
+  const alertLoopActive = Boolean(alertLoopState?.active);
+  const awaitingAudioUnlock = Boolean(alertLoopState?.awaitingAudioUnlock);
 
   const bannerInfo = useMemo(() => {
     if (!isStudent || !activeDrill || onAlertPage) {
@@ -297,9 +288,19 @@ export default function ActiveDrillWatcher({
       phaseLabel,
       isEvacuate: activeDrill.phase === DRILL_PHASES.EVACUATE,
       alertActive: alertLoopActive,
+      awaitingAudioUnlock,
       onStopAlert: handleStopAlert,
+      onEnableAudio: handleEnableAudio,
     };
-  }, [isStudent, activeDrill, onAlertPage, alertLoopActive, handleStopAlert]);
+  }, [
+    isStudent,
+    activeDrill,
+    onAlertPage,
+    alertLoopActive,
+    awaitingAudioUnlock,
+    handleStopAlert,
+    handleEnableAudio,
+  ]);
 
   // When wrapping routes, expose banner state via context so AppShell stacks it
   // cleanly below the sticky top bar and beside the desktop sidebar.
@@ -334,12 +335,34 @@ export default function ActiveDrillWatcher({
           <span>ACTIVE DRILL: {bannerInfo.phaseLabel}</span>
         </div>
 
-        <Link
-          to="/student/alert"
-          className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-white bg-slate-950 px-4 py-2 text-sm font-extrabold text-white transition-colors hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-        >
-          ACTIVE DRILL — Return to Alert
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {bannerInfo.alertActive && bannerInfo.awaitingAudioUnlock && (
+            <button
+              type="button"
+              onClick={bannerInfo.onEnableAudio}
+              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-slate-950 bg-amber-200 px-4 py-2 text-sm font-extrabold text-slate-950 transition-colors hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white cursor-pointer"
+            >
+              Tap to enable alert sound
+            </button>
+          )}
+
+          {bannerInfo.alertActive && (
+            <button
+              type="button"
+              onClick={bannerInfo.onStopAlert}
+              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-white bg-white px-4 py-2 text-sm font-extrabold text-slate-950 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white cursor-pointer"
+            >
+              Stop Alert / Silence
+            </button>
+          )}
+
+          <Link
+            to="/student/alert"
+            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-white bg-slate-950 px-4 py-2 text-sm font-extrabold text-white transition-colors hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            ACTIVE DRILL — Return to Alert
+          </Link>
+        </div>
       </div>
     </div>
   );

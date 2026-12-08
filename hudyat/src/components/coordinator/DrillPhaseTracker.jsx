@@ -1,3 +1,4 @@
+import { DRILL_PHASES } from '../../types/models.js';
 import Card from '../ui/Card.jsx';
 import StatusBadge from '../ui/StatusBadge.jsx';
 
@@ -13,8 +14,10 @@ export default function DrillPhaseTracker({
     <Card title="Drill Lifecycle Phases">
       <ol className="space-y-2.5">
         {phaseOrder.map((phase, idx) => {
-          const isDone = idx < currentIdx;
-          const isCurrent = idx === currentIdx;
+          const isEndedPhase = phase === DRILL_PHASES.ENDED;
+          const isConcluded = idx === currentIdx && isEndedPhase;
+          const isDone = idx < currentIdx || isConcluded;
+          const isCurrent = idx === currentIdx && !isEndedPhase;
           return (
             <li
               key={phase}
@@ -43,18 +46,20 @@ export default function DrillPhaseTracker({
                     {phaseLabels[phase] || phase}
                   </div>
                   <div className="text-xs font-medium text-slate-600">
-                    {isDone
-                      ? 'Completed'
-                      : isCurrent
-                        ? 'Current Phase'
-                        : 'Pending'}
+                    {isConcluded
+                      ? 'Drill Concluded'
+                      : isDone
+                        ? 'Completed'
+                        : isCurrent
+                          ? 'Current Phase'
+                          : 'Pending'}
                   </div>
                 </div>
               </div>
 
               <StatusBadge
                 status={isDone ? 'safe' : isCurrent ? phase : 'idle'}
-                pulse={isCurrent && phase !== 'ended'}
+                pulse={isCurrent}
               >
                 {isDone ? 'Done' : isCurrent ? 'Active' : 'Pending'}
               </StatusBadge>

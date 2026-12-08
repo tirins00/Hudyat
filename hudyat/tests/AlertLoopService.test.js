@@ -3,31 +3,45 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AlertPhaseCard from '../src/components/student/AlertPhaseCard.jsx';
 import {
+  createDrillAlertCoordinator,
+  resetPhaseAlertTracker,
+} from '../src/services/AlertCoordinator.js';
+import {
   ALERT_PAUSE_DURATION_MS,
   ALERT_PULSE_DURATION_MS,
   ALERT_REPEAT_CYCLE_MS,
   DrillAlertLoopImpl,
 } from '../src/services/AlertLoopService.js';
-import { SoundServiceImpl } from '../src/services/SoundService.js';
+import {
+  AUDIO_RESUME_TIMEOUT_MS,
+  SoundServiceImpl,
+} from '../src/services/SoundService.js';
 import {
   ALERT_PULSE_VIBRATION_PATTERNS,
   VibrationServiceImpl,
 } from '../src/services/VibrationService.js';
 import { DRILL_PHASES } from '../src/types/models.js';
 
-function createMockAudioContextClass({ blockAutoplay = false } = {}) {
+function createMockAudioContextClass({
+  blockAutoplay = false,
+  hangResume = false,
+} = {}) {
   const instances = [];
 
   class MockAudioContext {
     constructor() {
-      this.state = blockAutoplay ? 'suspended' : 'running';
+      this.state = blockAutoplay || hangResume ? 'suspended' : 'running';
       this.currentTime = 1.0;
       this.destination = { kind: 'destination' };
       this.oscillators = [];
       this.gains = [];
       this._autoplayBlocked = blockAutoplay;
+      this._hangResume = hangResume;
 
       this.resume = vi.fn(() => {
+        if (this._hangResume) {
+          return new Promise(() => {});
+        }
         if (this._autoplayBlocked) {
           return Promise.reject(new Error('NotAllowedError'));
         }
@@ -110,6 +124,7 @@ describe('Repeating pulse-pause-repeat drill alert sound & vibration', () => {
   });
 
   afterEach(() => {
+    resetPhaseAlertTracker();
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
@@ -327,7 +342,7 @@ describe('Repeating pulse-pause-repeat drill alert sound & vibration', () => {
     expect(vibrateMock).toHaveBeenCalledTimes(3); // 2 pulses + 1 stop(0)
   });
 
-  it('renders Stop Alert / Silence button on AlertPhaseCard with >=48px touch target and safe <3Hz pulse badge', () => {
+  it('renders Stop Alert / Silence and Mute Sound buttons on AlertPhaseCard without technical status subtext', () => {
     const activeCardHtml = renderToStaticMarkup(
       createElement(AlertPhaseCard, {
         drill: { id: 'd1', title: 'Earthquake Drill', campusId: 'cit-u' },
@@ -339,7 +354,6 @@ describe('Repeating pulse-pause-repeat drill alert sound & vibration', () => {
           cardTone: 'danger',
           title: 'EVACUATION PHASE ACTIVE',
           instructions: 'Use stairs only.',
-          hapticSummary: 'Urgent pulse-pause-repeat (1.8s burst, 2.7s pause)',
         },
         soundMuted: false,
         alertActive: true,
@@ -352,8 +366,319 @@ describe('Repeating pulse-pause-repeat drill alert sound & vibration', () => {
     );
 
     expect(activeCardHtml).toContain('Stop Alert / Silence');
+    expect(activeCardHtml).toContain('Mute Sound');
     expect(activeCardHtml).toContain('min-h-12');
     expect(activeCardHtml).toContain('hudyat-alert-pulse');
-    expect(activeCardHtml).toContain('Repeating pulse-pause alert active');
+    expect(activeCardHtml).not.toContain('Repeating pulse-pause alert active');
+    expect(activeCardHtml).not.toContain('Haptic / Vibration:');
+    expect(activeCardHtml).not.toContain('Not supported on this device');
+  });
+
+  it('connects oscillators through audible gain nodes to ctx.destination on PC and recovers from hanging suspended AudioContext', async () => {
+    // Simulate Chromium/Edge desktop autoplay block where ctx.resume() hangs pending until a user gesture
+    const { MockAudioContext, instances } = createMockAudioContextClass({
+      hangResume: true,
+    });
+    const vibrateMock = vi.fn(() => true);
+    const mockWindow = createMockWindowTarget();
+    const soundService = new SoundServiceImpl(MockAudioContext);
+    const vibrationService = new VibrationServiceImpl(
+      { vibrate: vibrateMock },
+      null,
+    );
+    const loop = new DrillAlertLoopImpl({
+      soundService,
+      vibrationService,
+      targetWindow: mockWindow,
+    });
+
+    expect(
+      loop.start({ phase: DRILL_PHASES.DCH, eventKey: 'drill-pc:dch' }),
+    ).toBe(true);
+
+    // Vibration fires immediately without waiting for AudioContext resume
+    expect(vibrateMock).toHaveBeenCalledTimes(1);
+    expect(instances).toHaveLength(1);
+    expect(instances[0].state).toBe('suspended');
+
+    // After the short resume timeout, loop surfaces awaitingAudioUnlock and listens globally
+    await vi.advanceTimersByTimeAsync(AUDIO_RESUME_TIMEOUT_MS);
+    expect(loop.isActive()).toBe(true);
+    expect(loop.getState().awaitingAudioUnlock).toBe(true);
+    expect(mockWindow.listenerCount('pointerdown')).toBe(1);
+    expect(mockWindow.listenerCount('keydown')).toBe(1);
+    expect(mockWindow.listenerCount('click')).toBe(1);
+
+    // Non-activating key press while still blocked must NOT discard the unlock listeners
+    mockWindow.dispatch('keydown');
+    await vi.advanceTimersByTimeAsync(AUDIO_RESUME_TIMEOUT_MS);
+    expect(loop.getState().awaitingAudioUnlock).toBe(true);
+    expect(mockWindow.listenerCount('click')).toBe(1);
+
+    // User clicks/taps -> AudioContext resumes -> oscillators connect through non-zero gain to ctx.destination
+    instances[0]._hangResume = false;
+    mockWindow.dispatch('click');
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(loop.getState().awaitingAudioUnlock).toBe(false);
+    expect(mockWindow.listenerCount('click')).toBe(0);
+    expect(instances[0].oscillators).toHaveLength(4);
+    expect(instances[0].gains).toHaveLength(4);
+
+    for (let i = 0; i < instances[0].oscillators.length; i += 1) {
+      const osc = instances[0].oscillators[i];
+      const gainNode = instances[0].gains[i];
+      expect(osc.connect).toHaveBeenCalledWith(gainNode);
+      expect(gainNode.connect).toHaveBeenCalledWith(instances[0].destination);
+      const peakGain = gainNode.gain.linearRampToValueAtTime.mock.calls[0][0];
+      expect(peakGain).toBeGreaterThan(0);
+      expect(osc.start).toHaveBeenCalledTimes(1);
+      expect(osc.stop).toHaveBeenCalledTimes(1);
+    }
+
+    // Subsequent repeating pulse also connects and pulses on PC
+    await vi.advanceTimersByTimeAsync(ALERT_REPEAT_CYCLE_MS);
+    expect(instances[0].oscillators).toHaveLength(8);
+    expect(instances[0].gains[7].connect).toHaveBeenCalledWith(
+      instances[0].destination,
+    );
+
+    loop.stop();
+  });
+
+  it('renders inline "Tap to enable alert sound" prompt on AlertPhaseCard when autoplay is blocked', () => {
+    const blockedCardHtml = renderToStaticMarkup(
+      createElement(AlertPhaseCard, {
+        drill: { id: 'd-pc', title: 'PC Drill', campusId: 'cit-u' },
+        phase: DRILL_PHASES.DCH,
+        isLive: true,
+        copy: {
+          badge: 'DROP • COVER • HOLD ON',
+          badgeStatus: 'dch',
+          cardTone: 'warning',
+          title: 'EARTHQUAKE DRILL ALERT',
+          instructions: 'Drop, cover, and hold on.',
+        },
+        soundMuted: false,
+        alertActive: true,
+        awaitingAudioUnlock: true,
+        audioSupported: true,
+        vibrationSupported: true,
+        onToggleSoundMute: () => {},
+        onStopOrReplayAlert: () => {},
+        onEnableAudio: () => {},
+      }),
+    );
+
+    expect(blockedCardHtml).toContain('Tap to enable alert sound');
+    expect(blockedCardHtml).toContain('min-h-12');
+    expect(blockedCardHtml).toContain('Visual and haptic alerts are still active');
+  });
+
+  it('starts background haptics, audio, and native local notification without blocking on foreground visibility or suspended AudioContext', async () => {
+    const { MockAudioContext, instances } = createMockAudioContextClass({
+      hangResume: true,
+    });
+    const hapticsCalls = [];
+    const mockHaptics = {
+      vibrate: vi.fn(async (opts) => {
+        hapticsCalls.push(opts);
+      }),
+    };
+    const sendPhaseLocalNotification = vi.fn(async () => true);
+
+    const soundService = new SoundServiceImpl(MockAudioContext);
+    const vibrationService = new VibrationServiceImpl(null, mockHaptics);
+    const loop = new DrillAlertLoopImpl({
+      soundService,
+      vibrationService,
+      targetWindow: createMockWindowTarget(),
+    });
+
+    let backgrounded = true;
+    const coordinator = createDrillAlertCoordinator({
+      alertLoop: loop,
+      localNotificationService: { sendPhaseLocalNotification },
+      getCampusId: () => 'cit-u',
+      isBackgrounded: () => backgrounded,
+    });
+
+    // Firestore pushes an active drill while Android APK is backgrounded
+    coordinator.handleDrillsSnapshot([
+      {
+        id: 'drill-bg',
+        campusId: 'cit-u',
+        phase: DRILL_PHASES.DCH,
+        title: 'Background Earthquake Drill',
+      },
+    ]);
+
+    // Native notification and Capacitor Haptics fire immediately despite suspended AudioContext
+    expect(sendPhaseLocalNotification).toHaveBeenCalledTimes(1);
+    expect(sendPhaseLocalNotification).toHaveBeenCalledWith({
+      drillId: 'drill-bg',
+      phase: DRILL_PHASES.DCH,
+      title: 'Background Earthquake Drill',
+    });
+    expect(loop.isActive()).toBe(true);
+    expect(hapticsCalls).toEqual([{ duration: 800 }]);
+
+    // Second half of the 1.8s DCH haptic burst fires at t = 1000ms
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(hapticsCalls).toEqual([{ duration: 800 }, { duration: 800 }]);
+
+    // Returning to foreground resumes audio and re-pulses without requiring a manual restart
+    backgrounded = false;
+    instances[0]._hangResume = false;
+    coordinator.handleForegroundResume();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(instances[0].oscillators.length).toBeGreaterThan(0);
+    expect(hapticsCalls.length).toBeGreaterThanOrEqual(3);
+
+    loop.stop();
+  });
+
+  it('dynamically switches active sound and vibration pattern on live phase transition (dch -> evacuate) without stale closures', async () => {
+    const { MockAudioContext, instances } = createMockAudioContextClass();
+    const vibrateMock = vi.fn(() => true);
+    const soundService = new SoundServiceImpl(MockAudioContext);
+    const vibrationService = new VibrationServiceImpl(
+      { vibrate: vibrateMock },
+      null,
+    );
+    const loop = new DrillAlertLoopImpl({
+      soundService,
+      vibrationService,
+      targetWindow: createMockWindowTarget(),
+    });
+    const sendPhaseLocalNotification = vi.fn(async () => true);
+
+    const coordinator = createDrillAlertCoordinator({
+      alertLoop: loop,
+      localNotificationService: { sendPhaseLocalNotification },
+      getCampusId: () => 'cit-u',
+      isBackgrounded: () => true,
+    });
+
+    // Phase 1: DCH starts in background
+    coordinator.handleDrillsSnapshot([
+      {
+        id: 'drill-live',
+        campusId: 'cit-u',
+        phase: DRILL_PHASES.DCH,
+        title: 'Live Transition Drill',
+      },
+    ]);
+    await Promise.resolve();
+
+    const dchOscs = [...instances[0].oscillators];
+    expect(dchOscs.map((o) => o.frequency.value)).toEqual([820, 615, 820, 615]);
+    expect(vibrateMock).toHaveBeenLastCalledWith(
+      ALERT_PULSE_VIBRATION_PATTERNS[DRILL_PHASES.DCH],
+    );
+
+    // Mid-cycle (500ms later, still backgrounded): drill transitions DCH -> EVACUATE
+    await vi.advanceTimersByTimeAsync(500);
+    instances[0].oscillators.length = 0;
+
+    coordinator.handleDrillsSnapshot([
+      {
+        id: 'drill-live',
+        campusId: 'cit-u',
+        phase: DRILL_PHASES.EVACUATE,
+        title: 'Live Transition Drill',
+      },
+    ]);
+    await Promise.resolve();
+
+    // Previous DCH oscillators stopped immediately; EVACUATE siren & vibration fire right away
+    expect(dchOscs.every((o) => o.stop.mock.calls.length > 0)).toBe(true);
+    expect(loop.getState().phase).toBe(DRILL_PHASES.EVACUATE);
+    expect(instances[0].oscillators.map((o) => o.frequency.value)).toEqual([
+      960, 640, 960, 640, 960, 640, 960, 640,
+    ]);
+    expect(vibrateMock).toHaveBeenLastCalledWith(
+      ALERT_PULSE_VIBRATION_PATTERNS[DRILL_PHASES.EVACUATE],
+    );
+    expect(sendPhaseLocalNotification).toHaveBeenLastCalledWith({
+      drillId: 'drill-live',
+      phase: DRILL_PHASES.EVACUATE,
+      title: 'Live Transition Drill',
+    });
+
+    // Next repeating interval tick uses EVACUATE (not stale DCH closure)
+    instances[0].oscillators.length = 0;
+    await vi.advanceTimersByTimeAsync(ALERT_REPEAT_CYCLE_MS);
+    expect(instances[0].oscillators.map((o) => o.frequency.value)).toEqual([
+      960, 640, 960, 640, 960, 640, 960, 640,
+    ]);
+    expect(vibrateMock).toHaveBeenLastCalledWith(
+      ALERT_PULSE_VIBRATION_PATTERNS[DRILL_PHASES.EVACUATE],
+    );
+
+    loop.stop();
+  });
+
+  it('re-triggers sound and vibration when Phase 2 (evacuate) starts after Phase 1 (dch) was silenced', async () => {
+    const { MockAudioContext, instances } = createMockAudioContextClass();
+    const vibrateMock = vi.fn(() => true);
+    const soundService = new SoundServiceImpl(MockAudioContext);
+    const vibrationService = new VibrationServiceImpl(
+      { vibrate: vibrateMock },
+      null,
+    );
+    const loop = new DrillAlertLoopImpl({
+      soundService,
+      vibrationService,
+      targetWindow: createMockWindowTarget(),
+    });
+
+    const coordinator = createDrillAlertCoordinator({
+      alertLoop: loop,
+      getCampusId: () => 'cit-u',
+      isBackgrounded: () => true,
+    });
+
+    // Phase 1 (DCH) starts and user presses Stop Alert / Silence
+    coordinator.handleDrillsSnapshot([
+      { id: 'drill-resurface', campusId: 'cit-u', phase: DRILL_PHASES.DCH },
+    ]);
+    await Promise.resolve();
+    expect(loop.isActive()).toBe(true);
+
+    loop.stop({ silenceCurrentKey: true });
+    expect(loop.isActive()).toBe(false);
+    expect(loop.isSilenced('drill-resurface:dch')).toBe(true);
+
+    // Repeated DCH snapshot must respect user silence
+    const vibrateCountWhileSilenced = vibrateMock.mock.calls.length;
+    coordinator.handleDrillsSnapshot([
+      { id: 'drill-resurface', campusId: 'cit-u', phase: DRILL_PHASES.DCH },
+    ]);
+    await vi.advanceTimersByTimeAsync(ALERT_REPEAT_CYCLE_MS * 2);
+    expect(loop.isActive()).toBe(false);
+    expect(vibrateMock).toHaveBeenCalledTimes(vibrateCountWhileSilenced);
+
+    // Phase 2 (EVACUATE) begins -> must clear Phase 1 silence and re-alert immediately!
+    instances[0].oscillators.length = 0;
+    coordinator.handleDrillsSnapshot([
+      { id: 'drill-resurface', campusId: 'cit-u', phase: DRILL_PHASES.EVACUATE },
+    ]);
+    await Promise.resolve();
+
+    expect(loop.isActive()).toBe(true);
+    expect(loop.getState().phase).toBe(DRILL_PHASES.EVACUATE);
+    expect(loop.isSilenced('drill-resurface:evacuate')).toBe(false);
+    expect(vibrateMock).toHaveBeenLastCalledWith(
+      ALERT_PULSE_VIBRATION_PATTERNS[DRILL_PHASES.EVACUATE],
+    );
+    expect(instances[0].oscillators.map((o) => o.frequency.value)).toEqual([
+      960, 640, 960, 640, 960, 640, 960, 640,
+    ]);
+
+    loop.stop();
   });
 });
