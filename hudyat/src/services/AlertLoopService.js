@@ -418,6 +418,37 @@ export class DrillAlertLoopImpl {
   }
 
   /**
+   * Immediately stops any repeating alert loop and plays a single, non-repeating
+   * "All Clear" chime + short 200ms confirmation vibration pulse.
+   */
+  playAllClear() {
+    this.stop({ silenceCurrentKey: false });
+
+    const vibrationSupported =
+      this._vibrationService &&
+      (typeof this._vibrationService.isSupported !== 'function' ||
+        this._vibrationService.isSupported());
+
+    if (vibrationSupported) {
+      if (typeof this._vibrationService.vibrateAllClear === 'function') {
+        this._vibrationService.vibrateAllClear();
+      } else if (typeof this._vibrationService.vibrate === 'function') {
+        this._vibrationService.vibrate([200]);
+      }
+    }
+
+    if (this._soundService && !this._soundService.isMuted?.()) {
+      if (typeof this._soundService.playAllClearChime === 'function') {
+        void this._soundService.playAllClearChime();
+      } else if (typeof this._soundService.playPhaseAlertSound === 'function') {
+        void this._soundService.playPhaseAlertSound(DRILL_PHASES.ENDED);
+      }
+    }
+
+    return true;
+  }
+
+  /**
    * Stops playback and clears any silenced phase tracking (for resets/tests).
    */
   reset() {

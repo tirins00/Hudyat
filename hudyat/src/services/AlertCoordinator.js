@@ -158,14 +158,14 @@ export function createDrillAlertCoordinator({
       return { activeDrill, eventKey, backgrounded };
     }
 
-    // No active drill (standby or transitioned to ENDED): immediately stop repeating alerts.
-    alertLoop?.stop?.({ silenceCurrentKey: false });
-
+    // No active drill (standby or transitioned to ENDED):
     const previousDrillId = trackedActiveDrillId;
     if (previousDrillId) {
       const endedDrill = list.find(
         (d) => d.id === previousDrillId && d.phase === DRILL_PHASES.ENDED,
       );
+      trackedActiveDrillId = null;
+
       if (endedDrill) {
         const endedKey = getDrillPhaseEventKey(endedDrill);
         if (endedKey && backgrounded && lastNotifiedKey !== endedKey) {
@@ -176,8 +176,27 @@ export function createDrillAlertCoordinator({
             title: endedDrill.title,
           });
         }
+
+        if (endedKey && lastAlertedKey !== endedKey) {
+          lastAlertedKey = endedKey;
+          claimPhaseAlertTrigger(endedKey);
+          if (typeof alertLoop?.playAllClear === 'function') {
+            alertLoop.playAllClear();
+          } else {
+            alertLoop?.stop?.({ silenceCurrentKey: false });
+          }
+          return {
+            activeDrill: null,
+            endedDrill,
+            eventKey: endedKey,
+            backgrounded,
+          };
+        }
       }
-      trackedActiveDrillId = null;
+    }
+
+    if (alertLoop?.isActive?.()) {
+      alertLoop.stop({ silenceCurrentKey: false });
     }
 
     return { activeDrill: null, eventKey: null, backgrounded };

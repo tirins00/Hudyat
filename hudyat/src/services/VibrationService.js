@@ -12,6 +12,7 @@ export const VIBRATION_PATTERNS = Object.freeze({
   DCH: Object.freeze([900, 250, 900, 250, 900]),
   EVACUATE: Object.freeze([550, 150, 550, 150, 550, 150, 550, 150, 550]),
   ENDED: Object.freeze([1200, 600, 1200]),
+  ALL_CLEAR: Object.freeze([200]),
   ALERT: Object.freeze([900, 250, 900, 250, 900]),
   STEP_CONFIRMED: Object.freeze([80, 60, 120]),
   SOS: Object.freeze([200, 100, 200, 100, 200, 250, 500, 100, 500, 100, 500]),
@@ -236,6 +237,10 @@ export class VibrationServiceImpl {
 
   vibrateStepConfirmed() {
     return this.vibrate(VIBRATION_PATTERNS.STEP_CONFIRMED);
+  }
+
+  vibrateAllClear() {
+    return this.vibrate(VIBRATION_PATTERNS.ALL_CLEAR);
   }
 
   vibrateSos() {

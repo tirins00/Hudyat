@@ -97,7 +97,9 @@ export default function AlertScreen({
     }
 
     if (!isLive) {
-      alertLoop.stop({ silenceCurrentKey: false });
+      if (alertLoop.isActive()) {
+        alertLoop.stop({ silenceCurrentKey: false });
+      }
       return;
     }
 

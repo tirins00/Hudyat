@@ -106,6 +106,7 @@ describe('LocalNotificationService', () => {
         importance: 5,
         visibility: 1,
         vibration: true,
+        lights: true,
       }),
     );
     expect(EMERGENCY_CHANNEL_CONFIG.importance).toBe(5);
@@ -117,13 +118,11 @@ describe('LocalNotificationService', () => {
     expect(plugin.requestPermissions).toHaveBeenCalledTimes(1);
   });
 
-  it('schedules high-contrast payloads for dch, evacuate, and ended with allowWhileIdle and 31-bit IDs', async () => {
-    const fixedNow = 1_760_000_000_000;
+  it('fires high-priority payloads immediately (no schedule delay) for dch, evacuate, and ended on the importance:5 channel', async () => {
     const plugin = createMockPlugin({ initialDisplay: 'granted' });
     const service = new LocalNotificationServiceImpl(
       plugin,
       createMockCapacitor(true),
-      () => fixedNow,
     );
 
     const cases = [
@@ -156,6 +155,7 @@ describe('LocalNotificationService', () => {
       expect(scheduled.id).toBeGreaterThan(0);
       expect(scheduled.id).toBeLessThanOrEqual(2147483647);
       expect(scheduled.channelId).toBe(EMERGENCY_CHANNEL_ID);
+      expect(scheduled.foreground).toBe(true);
       expect(scheduled.title).toBe(expectedTitle);
       expect(scheduled.body).toContain('NSED Campus Drill');
       expect(scheduled.extra).toEqual({
@@ -163,8 +163,8 @@ describe('LocalNotificationService', () => {
         phase,
         route: '/student/alert',
       });
-      expect(scheduled.schedule.allowWhileIdle).toBe(true);
-      expect(scheduled.schedule.at.getTime()).toBe(fixedNow + 250);
+      // No artificial schedule.at delay — fires immediately via NotificationManager
+      expect(scheduled.schedule).toBeUndefined();
     }
   });
 
