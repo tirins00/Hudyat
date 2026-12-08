@@ -89,12 +89,15 @@ export function normalizeBuildingInput(campusId, input) {
     throw new Error('Campus ID is required.');
   }
 
-  const id = String(input?.id || '').trim();
+  const normalizedCode = String(input?.code || input?.id || '')
+    .trim()
+    .toUpperCase();
+  const id = normalizedCode;
+  const code = normalizedCode;
   const name = String(input?.name || '').trim();
-  const code = String(input?.code || id).trim();
 
-  if (!id) {
-    throw new Error('Building ID is required.');
+  if (!code) {
+    throw new Error('Building code is required.');
   }
   if (!name) {
     throw new Error('Building name is required.');
@@ -281,7 +284,9 @@ export function normalizeFloorPlanInput(campusId, input) {
     throw new Error('Campus ID is required.');
   }
 
-  const buildingId = String(input?.buildingId || '').trim();
+  const buildingId = String(input?.buildingId || '')
+    .trim()
+    .toUpperCase();
   const floor = Number(input?.floor);
   const name = String(input?.name || '').trim();
   const imageUrl = String(input?.imageUrl || '').trim();
@@ -289,7 +294,7 @@ export function normalizeFloorPlanInput(campusId, input) {
   const height = Number(input?.height || 520);
 
   if (!buildingId) {
-    throw new Error('Building ID is required for a floor plan.');
+    throw new Error('Building code is required for a floor plan.');
   }
   if (!Number.isFinite(floor) || !Number.isInteger(floor)) {
     throw new Error('Floor number must be a valid integer.');
@@ -314,6 +319,68 @@ export function normalizeFloorPlanInput(campusId, input) {
     width: Math.round(width),
     height: Math.round(height),
   };
+}
+
+/**
+ * Pure helper that builds missing default floor plan entries (`<CODE> Floor <N>`,
+ * `400 x 520`) for every floor declared on a building without overwriting any
+ * existing floor plan record (preserving uploaded images and custom dimensions).
+ *
+ * @param {string} campusId
+ * @param {{ id?: string, code?: string, floors?: number[] }} building
+ * @param {Array<Record<string, any>>} [existingFloorPlans=[]]
+ */
+export function buildMissingFloorPlansForBuilding(
+  campusId,
+  building,
+  existingFloorPlans = [],
+) {
+  const buildingCode = String(building?.code || building?.id || '')
+    .trim()
+    .toUpperCase();
+  const floors = Array.isArray(building?.floors) ? building.floors : [];
+  if (!buildingCode || floors.length === 0) {
+    return [];
+  }
+
+  const existing = Array.isArray(existingFloorPlans) ? existingFloorPlans : [];
+  const missing = [];
+
+  for (const rawFloor of floors) {
+    const floorNum = Number(rawFloor);
+    if (!Number.isFinite(floorNum) || !Number.isInteger(floorNum)) {
+      continue;
+    }
+
+    const expectedId = `${buildingCode.toLowerCase()}-f${floorNum}`;
+    const alreadyExists = existing.some((fp) => {
+      const fpBldg = String(fp?.buildingId || '')
+        .trim()
+        .toUpperCase();
+      return (
+        fp?.id === expectedId ||
+        (fpBldg === buildingCode && Number(fp?.floor) === floorNum)
+      );
+    });
+
+    if (alreadyExists) {
+      continue;
+    }
+
+    missing.push(
+      normalizeFloorPlanInput(campusId, {
+        id: expectedId,
+        buildingId: buildingCode,
+        floor: floorNum,
+        name: `${buildingCode} Floor ${floorNum}`,
+        imageUrl: '',
+        width: 400,
+        height: 520,
+      }),
+    );
+  }
+
+  return missing;
 }
 
 // ---------------------------------------------------------------------------
@@ -515,6 +582,27 @@ export async function saveFloorPlan(campusId, input) {
     { merge: true },
   );
   return normalized;
+}
+
+/**
+ * Saves any missing default floor plans for a building without clobbering
+ * existing floor plans (e.g. ones that already have an image attached).
+ */
+export async function syncMissingFloorPlansForBuilding(
+  campusId,
+  building,
+  existingFloorPlans = [],
+) {
+  const missing = buildMissingFloorPlansForBuilding(
+    campusId,
+    building,
+    existingFloorPlans,
+  );
+  if (missing.length === 0) {
+    return [];
+  }
+  await Promise.all(missing.map((fp) => saveFloorPlan(campusId, fp)));
+  return missing;
 }
 
 /**

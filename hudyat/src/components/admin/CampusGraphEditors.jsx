@@ -1,4 +1,9 @@
 import { ALLOWED_NODE_TYPES } from '../../services/QrCodeParser.js';
+import { NODE_TYPES } from '../../types/models.js';
+import {
+  computeAutoEdgeWeight,
+  getEdgeEditorNodesForBuilding,
+} from '../../utils/campusMapFilters.js';
 import Button from '../ui/Button.jsx';
 import Card from '../ui/Card.jsx';
 
@@ -6,7 +11,9 @@ import Card from '../ui/Card.jsx';
  * Admin forms for adding or updating Map Nodes and Map Edges.
  */
 export default function CampusGraphEditors({
-  mapNodes,
+  buildings = [],
+  selectedBuilding = '',
+  mapNodes = [],
   nodeForm,
   onNodeFormChange,
   onSaveNode,
@@ -15,6 +22,52 @@ export default function CampusGraphEditors({
   onSaveEdge,
   busyAction,
 }) {
+  const hasCurrentBuildingInList =
+    !nodeForm.buildingId ||
+    buildings.some((b) => b.id === nodeForm.buildingId);
+
+  const edgeNodeOptions = getEdgeEditorNodesForBuilding(
+    mapNodes,
+    selectedBuilding,
+  );
+  const hasFromNodeInList =
+    !edgeForm.fromNodeId ||
+    edgeNodeOptions.some((n) => n.id === edgeForm.fromNodeId);
+  const hasToNodeInList =
+    !edgeForm.toNodeId ||
+    edgeNodeOptions.some((n) => n.id === edgeForm.toNodeId);
+
+  function handleEdgeEndpointChange(field, nextNodeId) {
+    const nextForm = {
+      ...edgeForm,
+      [field]: nextNodeId,
+    };
+
+    // Auto-calculate weight and stair/accessibility defaults for new edges
+    // whenever both endpoints are chosen (admin can still manually edit).
+    if (!nextForm.id && nextForm.fromNodeId && nextForm.toNodeId) {
+      const fromNode = mapNodes.find((n) => n.id === nextForm.fromNodeId);
+      const toNode = mapNodes.find((n) => n.id === nextForm.toNodeId);
+      if (fromNode && toNode && fromNode.id !== toNode.id) {
+        const isLift =
+          fromNode.type === NODE_TYPES.LIFT || toNode.type === NODE_TYPES.LIFT;
+        const crossFloor = Number(fromNode.floor) !== Number(toNode.floor);
+        const isStair =
+          !isLift &&
+          (fromNode.type === NODE_TYPES.STAIR ||
+            toNode.type === NODE_TYPES.STAIR ||
+            crossFloor);
+
+        nextForm.weight = String(computeAutoEdgeWeight(fromNode, toNode));
+        nextForm.isLift = isLift;
+        nextForm.isStair = isStair;
+        nextForm.isAccessible = !(isStair || isLift);
+      }
+    }
+
+    onEdgeFormChange(nextForm);
+  }
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <Card
@@ -95,16 +148,28 @@ export default function CampusGraphEditors({
             >
               Bldg
             </label>
-            <input
+            <select
               id="node-bldg"
-              type="text"
               value={nodeForm.buildingId}
               onChange={(e) =>
                 onNodeFormChange({ ...nodeForm, buildingId: e.target.value })
               }
-              placeholder="NGE"
-              className="w-full min-h-12 rounded-xl border border-slate-300 px-2.5 py-2 text-sm font-bold"
-            />
+              className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm font-bold"
+            >
+              <option value="">
+                {buildings.length === 0
+                  ? 'None (Add buildings in Tab 2)'
+                  : 'Outdoor / None'}
+              </option>
+              {buildings.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.code || b.id}
+                </option>
+              ))}
+              {!hasCurrentBuildingInList && (
+                <option value={nodeForm.buildingId}>{nodeForm.buildingId}</option>
+              )}
+            </select>
           </div>
           <div>
             <label
@@ -163,6 +228,10 @@ export default function CampusGraphEditors({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <p className="w-full text-xs font-medium text-slate-600">
+            Coordinates auto-place without overlap for new nodes — click Pick
+            (x, y) from Map or edit X/Y manually to adjust.
+          </p>
           <label className="inline-flex min-h-12 items-center gap-2 text-sm font-bold text-slate-950">
             <input
               type="checkbox"
@@ -200,14 +269,19 @@ export default function CampusGraphEditors({
               required
               value={edgeForm.fromNodeId}
               onChange={(e) =>
-                onEdgeFormChange({ ...edgeForm, fromNodeId: e.target.value })
+                handleEdgeEndpointChange('fromNodeId', e.target.value)
               }
               className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm font-bold"
             >
               <option value="">Select node…</option>
-              {mapNodes.map((n) => (
+              {!hasFromNodeInList && (
+                <option value={edgeForm.fromNodeId}>
+                  {edgeForm.fromNodeId}
+                </option>
+              )}
+              {edgeNodeOptions.map((n) => (
                 <option key={n.id} value={n.id}>
-                  {n.id} ({n.label})
+                  {n.id} (F{n.floor})
                 </option>
               ))}
             </select>
@@ -224,59 +298,42 @@ export default function CampusGraphEditors({
               required
               value={edgeForm.toNodeId}
               onChange={(e) =>
-                onEdgeFormChange({ ...edgeForm, toNodeId: e.target.value })
+                handleEdgeEndpointChange('toNodeId', e.target.value)
               }
               className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm font-bold"
             >
               <option value="">Select node…</option>
-              {mapNodes.map((n) => (
+              {!hasToNodeInList && (
+                <option value={edgeForm.toNodeId}>{edgeForm.toNodeId}</option>
+              )}
+              {edgeNodeOptions.map((n) => (
                 <option key={n.id} value={n.id}>
-                  {n.id} ({n.label})
+                  {n.id} (F{n.floor})
                 </option>
               ))}
             </select>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label
-              htmlFor="edge-id"
-              className="block text-xs font-extrabold uppercase text-slate-700 mb-1"
-            >
-              Edge ID (optional)
-            </label>
-            <input
-              id="edge-id"
-              type="text"
-              value={edgeForm.id}
-              onChange={(e) =>
-                onEdgeFormChange({ ...edgeForm, id: e.target.value })
-              }
-              placeholder="Auto-generated if blank"
-              className="w-full min-h-12 rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium"
-            />
-          </div>
-          <div>
-            <label
-              htmlFor="edge-weight"
-              className="block text-xs font-extrabold uppercase text-slate-700 mb-1"
-            >
-              Weight (distance/sec &gt; 0)
-            </label>
-            <input
-              id="edge-weight"
-              type="number"
-              min={1}
-              step="1"
-              required
-              value={edgeForm.weight}
-              onChange={(e) =>
-                onEdgeFormChange({ ...edgeForm, weight: e.target.value })
-              }
-              className="w-full min-h-12 rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold"
-            />
-          </div>
+        <div>
+          <label
+            htmlFor="edge-weight"
+            className="block text-xs font-extrabold uppercase text-slate-700 mb-1"
+          >
+            Weight (auto-calculated from distance, editable)
+          </label>
+          <input
+            id="edge-weight"
+            type="number"
+            min={1}
+            step="1"
+            required
+            value={edgeForm.weight}
+            onChange={(e) =>
+              onEdgeFormChange({ ...edgeForm, weight: e.target.value })
+            }
+            className="w-full min-h-12 rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold"
+          />
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">

@@ -17,6 +17,12 @@ import { CIT_U_SEED_DATA } from '../services/CampusSeeder.js';
 import { parseQrPayload } from '../services/QrCodeParser.js';
 import { findEvacuationRoute } from '../services/RouteService.js';
 import { DRILL_PHASES, NODE_TYPES } from '../types/models.js';
+import {
+  getBlockableNodesForBuilding,
+  getFloorsForBuilding,
+  getNodeBuildingId,
+  normalizeBuildingId,
+} from '../utils/campusMapFilters.js';
 
 function RouteScreen() {
   const { user } = useAuth();
@@ -29,7 +35,9 @@ function RouteScreen() {
 
   const [startNodeId, setStartNodeId] = useState('');
   const [targetNodeId, setTargetNodeId] = useState('');
+  const [selectedBuilding, setSelectedBuilding] = useState('all');
   const [selectedFloor, setSelectedFloor] = useState('all');
+  const [activeStepNodeId, setActiveStepNodeId] = useState('');
   const [accessibleOnly, setAccessibleOnly] = useState(
     Boolean(user?.mobilityNeeds),
   );
@@ -74,11 +82,21 @@ function RouteScreen() {
         setBundle(effectiveBundle);
         setIsUsingSample(!hasNodes);
 
-        const defaultStart =
-          effectiveBundle.mapNodes.find((n) => n.type === NODE_TYPES.ROOM)?.id ||
-          effectiveBundle.mapNodes[0]?.id ||
-          '';
-        setStartNodeId((current) => current || defaultStart);
+        const defaultStartNode =
+          effectiveBundle.mapNodes.find((n) => n.type === NODE_TYPES.ROOM) ||
+          effectiveBundle.mapNodes[0] ||
+          null;
+        const defaultStartId = defaultStartNode?.id || '';
+        setStartNodeId((current) => current || defaultStartId);
+        if (defaultStartNode) {
+          setSelectedBuilding(getNodeBuildingId(defaultStartNode) || 'all');
+          setSelectedFloor(
+            typeof defaultStartNode.floor === 'number'
+              ? String(defaultStartNode.floor)
+              : 'all',
+          );
+          setActiveStepNodeId(defaultStartId);
+        }
 
         if (drillsSnap && !drillsSnap.empty) {
           const activeDrill = drillsSnap.docs
@@ -107,6 +125,9 @@ function RouteScreen() {
               ? error.message
               : 'Could not load campus map from Firestore. Showing CIT-U sample graph.',
           );
+          const fallbackStart =
+            CIT_U_SEED_DATA.mapNodes.find((n) => n.id === 'NGE-301') ||
+            CIT_U_SEED_DATA.mapNodes[0];
           setBundle({
             campus: CIT_U_SEED_DATA.campus,
             policy: CIT_U_SEED_DATA.policy,
@@ -116,7 +137,12 @@ function RouteScreen() {
             floorPlans: [],
           });
           setIsUsingSample(true);
-          setStartNodeId('NGE-301');
+          if (fallbackStart) {
+            setStartNodeId(fallbackStart.id);
+            setSelectedBuilding(getNodeBuildingId(fallbackStart) || 'all');
+            setSelectedFloor(String(fallbackStart.floor));
+            setActiveStepNodeId(fallbackStart.id);
+          }
         }
       } finally {
         if (!cancelled) {
@@ -133,17 +159,34 @@ function RouteScreen() {
 
   const mapNodes = useMemo(() => bundle?.mapNodes || [], [bundle]);
   const mapEdges = useMemo(() => bundle?.mapEdges || [], [bundle]);
+  const buildings = useMemo(() => bundle?.buildings || [], [bundle]);
   const floorPlans = useMemo(() => bundle?.floorPlans || [], [bundle]);
 
-  const floors = useMemo(() => {
-    const unique = new Set();
-    for (let i = 0; i < mapNodes.length; i += 1) {
-      if (typeof mapNodes[i].floor === 'number') {
-        unique.add(mapNodes[i].floor);
-      }
+  const startNode = useMemo(
+    () => mapNodes.find((n) => n.id === startNodeId) || null,
+    [mapNodes, startNodeId],
+  );
+
+  const activeBuildingId = useMemo(
+    () => getNodeBuildingId(startNode),
+    [startNode],
+  );
+
+  const activeBuildingLabel = useMemo(() => {
+    const key =
+      selectedBuilding !== 'all'
+        ? normalizeBuildingId(selectedBuilding)
+        : activeBuildingId;
+    if (!key) {
+      return '';
     }
-    return Array.from(unique).sort((a, b) => b - a);
-  }, [mapNodes]);
+    const found = buildings.find(
+      (b) =>
+        normalizeBuildingId(b.id) === key ||
+        normalizeBuildingId(b.code) === key,
+    );
+    return found ? found.code || found.id : key;
+  }, [buildings, selectedBuilding, activeBuildingId]);
 
   const assemblyNodes = useMemo(
     () => mapNodes.filter((node) => node.type === NODE_TYPES.ASSEMBLY),
@@ -151,14 +194,8 @@ function RouteScreen() {
   );
 
   const blockableNodes = useMemo(
-    () =>
-      mapNodes.filter(
-        (node) =>
-          node.type === NODE_TYPES.STAIR ||
-          node.type === NODE_TYPES.EXIT ||
-          node.type === NODE_TYPES.CORRIDOR,
-      ),
-    [mapNodes],
+    () => getBlockableNodesForBuilding(mapNodes, activeBuildingId),
+    [mapNodes, activeBuildingId],
   );
 
   const route = useMemo(() => {
@@ -183,6 +220,45 @@ function RouteScreen() {
     blockedEdgeIds,
     accessibleOnly,
   ]);
+
+  const floors = useMemo(
+    () =>
+      getFloorsForBuilding({
+        mapNodes,
+        buildings,
+        floorPlans,
+        buildingId: selectedBuilding,
+        route,
+      }),
+    [mapNodes, buildings, floorPlans, selectedBuilding, route],
+  );
+
+  function handleSelectStartNode(nextNodeId) {
+    setStartNodeId(nextNodeId);
+    const node = mapNodes.find((n) => n.id === nextNodeId);
+    if (node) {
+      const nodeBuilding = getNodeBuildingId(node);
+      setSelectedBuilding(nodeBuilding || 'all');
+      setSelectedFloor(
+        typeof node.floor === 'number' ? String(node.floor) : 'all',
+      );
+      setActiveStepNodeId(node.id);
+    }
+  }
+
+  function handleSelectStep(step) {
+    if (!step) {
+      return;
+    }
+    setActiveStepNodeId(step.nodeId);
+    if (typeof step.floor === 'number') {
+      setSelectedFloor(String(step.floor));
+    }
+    const stepBuilding = getNodeBuildingId(step);
+    if (stepBuilding) {
+      setSelectedBuilding(stepBuilding);
+    }
+  }
 
   function toggleBlockedNode(nodeId) {
     setBlockedNodeIds((prev) =>
@@ -209,7 +285,7 @@ function RouteScreen() {
       });
       return;
     }
-    setStartNodeId(matchingNode.id);
+    handleSelectStartNode(matchingNode.id);
     setQrFeedback({
       type: 'success',
       text: `Current location set to ${matchingNode.label} (${matchingNode.id}).`,
@@ -246,14 +322,12 @@ function RouteScreen() {
               campusId={bundle?.campus?.id || campusId}
               mapNodes={mapNodes}
               assemblyNodes={assemblyNodes}
-              floors={floors}
+              activeBuildingLabel={activeBuildingLabel}
               blockableNodes={blockableNodes}
               startNodeId={startNodeId}
-              onStartNodeChange={setStartNodeId}
+              onStartNodeChange={handleSelectStartNode}
               targetNodeId={targetNodeId}
               onTargetNodeChange={setTargetNodeId}
-              selectedFloor={selectedFloor}
-              onSelectedFloorChange={setSelectedFloor}
               qrInput={qrInput}
               onQrInputChange={setQrInput}
               onApplyQrLocation={handleApplyQrLocation}
@@ -272,14 +346,23 @@ function RouteScreen() {
                 mapNodes={mapNodes}
                 mapEdges={mapEdges}
                 floorPlans={floorPlans}
+                floors={floors}
+                selectedBuilding={selectedBuilding}
+                buildingLabel={activeBuildingLabel}
                 selectedFloor={selectedFloor}
+                onSelectedFloorChange={setSelectedFloor}
                 route={route}
                 startNodeId={startNodeId}
+                selectedNodeId={activeStepNodeId}
                 blockedNodeIds={blockedNodeIds}
                 blockedEdgeIds={blockedEdgeIds}
-                onSelectStartNode={setStartNodeId}
+                onSelectStartNode={handleSelectStartNode}
               />
-              <RouteStepsCard route={route} />
+              <RouteStepsCard
+                route={route}
+                activeStepNodeId={activeStepNodeId}
+                onSelectStep={handleSelectStep}
+              />
             </PageGrid>
           </PageStack>
         )}
