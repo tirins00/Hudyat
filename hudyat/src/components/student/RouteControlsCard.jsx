@@ -37,12 +37,12 @@ export default function RouteControlsCard({
   const [showMobileOptions, setShowMobileOptions] = useState(false);
 
   return (
-    <Card aria-label="Route controls" padding="compact" className="space-y-3.5">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div>
+    <Card aria-label="Route controls" padding="none" className="p-3 sm:p-4 space-y-2.5 sm:space-y-3.5">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3">
+        <div className="min-w-0">
           <label
             htmlFor="route-start-node"
-            className="block text-xs font-bold text-[#475569] mb-1"
+            className="block text-[11px] sm:text-xs font-bold text-[#475569] mb-1 truncate"
           >
             Current Location (No GPS)
           </label>
@@ -50,7 +50,7 @@ export default function RouteControlsCard({
             id="route-start-node"
             value={startNodeId}
             onChange={(e) => onStartNodeChange(e.target.value)}
-            className="hudyat-input font-semibold"
+            className="hudyat-input px-2.5 sm:px-3.5 text-sm font-semibold"
           >
             {mapNodes
               .filter((n) => n.type !== NODE_TYPES.LIFT)
@@ -62,10 +62,10 @@ export default function RouteControlsCard({
           </select>
         </div>
 
-        <div>
+        <div className="min-w-0">
           <label
             htmlFor="route-target-node"
-            className="block text-xs font-bold text-[#475569] mb-1"
+            className="block text-[11px] sm:text-xs font-bold text-[#475569] mb-1 truncate"
           >
             Assembly Destination
           </label>
@@ -73,9 +73,9 @@ export default function RouteControlsCard({
             id="route-target-node"
             value={targetNodeId}
             onChange={(e) => onTargetNodeChange(e.target.value)}
-            className="hudyat-input font-semibold"
+            className="hudyat-input px-2.5 sm:px-3.5 text-sm font-semibold"
           >
-            <option value="">Nearest Reachable Assembly Area</option>
+            <option value="">Nearest Assembly Area</option>
             {assemblyNodes.map((node) => (
               <option key={node.id} value={node.id}>
                 {node.label} ({node.id})
@@ -85,15 +85,15 @@ export default function RouteControlsCard({
         </div>
       </div>
 
-      {/* Mobile compact toggle to keep route map uncluttered above the fold */}
-      <div className="flex items-center justify-between gap-2 md:hidden border-t border-[#E2E8F0] pt-2.5">
+      {/* Mobile compact toggle to keep route map visible above the fold */}
+      <div className="flex items-center justify-between gap-2 md:hidden">
         <button
           type="button"
           onClick={() => setShowMobileOptions((prev) => !prev)}
           aria-expanded={showMobileOptions}
-          className="inline-flex min-h-12 flex-1 items-center justify-between gap-2 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2 text-xs font-bold text-[#0B2545] cursor-pointer"
+          className="inline-flex min-h-12 flex-1 items-center justify-between gap-2 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-1.5 text-xs font-bold text-[#0B2545] cursor-pointer"
         >
-          <span className="inline-flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5">
             <HudyatIcon name="warning" className="h-4 w-4 text-[#0E7490]" />
             <span>
               Options &amp; Blocked Exits

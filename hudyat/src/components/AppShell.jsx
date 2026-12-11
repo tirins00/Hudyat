@@ -80,35 +80,37 @@ function AppShell({
           sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-64'
         }`}
       >
-        {/* Mobile Sticky Top Header (< lg) — Clean, non-duplicated Navy Bar */}
-        <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-2 border-b-2 border-[#0E7490] bg-[#0B2545] px-3.5 text-white shadow-sm lg:hidden print:hidden">
-          <div className="flex min-w-0 items-center gap-2">
-            <Link
-              to={homePath}
-              className="inline-flex min-h-12 items-center gap-2 rounded-xl pr-1 text-sm font-extrabold tracking-[0.14em] text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-            >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[#0B2545]">
-                <HudyatLogo className="h-5 w-5" />
-              </span>
-              <span className="hudyat-display">HUDYAT</span>
-            </Link>
-          </div>
+        {/* Mobile Sticky Top Header (< lg) — Safe-area padded Navy bar */}
+        <header className="sticky top-0 z-40 border-b-2 border-[#0E7490] bg-[#0B2545] pt-[env(safe-area-inset-top)] text-white shadow-sm lg:hidden print:hidden">
+          <div className="flex h-14 items-center justify-between gap-2 px-3.5">
+            <div className="flex min-w-0 items-center gap-2">
+              <Link
+                to={homePath}
+                className="inline-flex min-h-12 items-center gap-2 rounded-xl pr-1 text-sm font-extrabold tracking-[0.14em] text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[#0B2545]">
+                  <HudyatLogo className="h-5 w-5" />
+                </span>
+                <span className="hudyat-display">HUDYAT</span>
+              </Link>
+            </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            {user && (
-              <span className="inline-flex items-center rounded-full border border-white/20 bg-[#071931] px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-white">
-                {roleBadge}
-              </span>
-            )}
+            <div className="flex shrink-0 items-center gap-2">
+              {user && (
+                <span className="inline-flex items-center rounded-full border border-white/20 bg-[#071931] px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-white">
+                  {roleBadge}
+                </span>
+              )}
+            </div>
           </div>
         </header>
 
-        {/* Active Drill Persistent Broadcast Strip — Compact on mobile */}
+        {/* Active Drill Persistent Broadcast Strip — Clears top safe area on mobile */}
         {activeDrillBanner && (
           <div
             role="status"
             aria-live="assertive"
-            className={`sticky top-14 lg:top-0 z-30 border-b-2 shadow-sm print:hidden ${
+            className={`sticky top-[calc(3.5rem+env(safe-area-inset-top))] lg:top-0 z-30 border-b-2 shadow-sm print:hidden ${
               activeDrillBanner.isEvacuate
                 ? 'border-[#7C2D12] bg-[#C2410C] text-white'
                 : 'border-[#B45309] bg-[#F59E0B] text-[#111827]'
@@ -178,7 +180,7 @@ function AppShell({
           }
         >
           {!hidePageHeader && (title || subtitle || actions) && (
-            <div className="mb-4 pb-3.5 sm:mb-6 sm:pb-5 border-b border-[#CBD5E1] flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between print:mb-4">
+            <div className="mb-3.5 pb-3 sm:mb-6 sm:pb-5 border-b border-[#CBD5E1] flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between print:mb-4">
               <div className="min-w-0 border-l-4 border-[#0E7490] pl-3 sm:pl-4">
                 {title && (
                   <h1 className="text-xl sm:text-[30px] font-extrabold tracking-tight text-[#0B2545] leading-tight">
@@ -186,7 +188,7 @@ function AppShell({
                   </h1>
                 )}
                 {subtitle && (
-                  <p className="mt-0.5 text-xs sm:text-sm font-normal text-[#475569] max-w-2xl line-clamp-2 sm:line-clamp-none">
+                  <p className="hidden sm:block mt-1 text-sm font-normal text-[#475569] max-w-2xl">
                     {subtitle}
                   </p>
                 )}
