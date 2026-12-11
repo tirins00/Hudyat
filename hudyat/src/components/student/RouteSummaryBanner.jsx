@@ -64,7 +64,7 @@ export default function RouteSummaryBanner({
       className="overflow-hidden border-2 border-[#0B2545]"
     >
       {/* Top Wayfinding Pylon Header */}
-      <div className="bg-[#0B2545] px-5 py-4 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-[#0B2545] px-4 py-3.5 sm:px-5 sm:py-4 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <span
             aria-hidden="true"
@@ -100,7 +100,7 @@ export default function RouteSummaryBanner({
       </div>
 
       {/* Bottom Action & Hazard Clearance Band */}
-      <div className="bg-white px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-white px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status="safe">No Elevators Used</StatusBadge>
           {route.usesStairs && (

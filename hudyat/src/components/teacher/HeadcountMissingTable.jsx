@@ -82,16 +82,16 @@ export default function HeadcountMissingTable({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-[#FEF2F2] border-b border-[#B91C1C]/20 text-[#7F1D1D]">
-                  <th scope="col" className="py-3 px-4 text-xs font-bold">
+                  <th scope="col" className="py-2.5 px-3 sm:py-3 sm:px-4 text-xs font-bold">
                     Missing student
                   </th>
-                  <th scope="col" className="py-3 px-4 text-xs font-bold">
+                  <th scope="col" className="hidden sm:table-cell py-3 px-4 text-xs font-bold">
                     Expected room
                   </th>
-                  <th scope="col" className="py-3 px-4 text-xs font-bold">
+                  <th scope="col" className="py-2.5 px-3 sm:py-3 sm:px-4 text-xs font-bold">
                     Last known zone
                   </th>
-                  <th scope="col" className="py-3 px-4 text-xs font-bold text-right">
+                  <th scope="col" className="py-2.5 px-3 sm:py-3 sm:px-4 text-xs font-bold text-right">
                     Alerted
                   </th>
                 </tr>
@@ -102,18 +102,21 @@ export default function HeadcountMissingTable({
                     key={row.studentUid}
                     className="bg-white hover:bg-[#FEF2F2]/50"
                   >
-                    <td className="py-3.5 px-4 text-base sm:text-sm font-bold text-[#0F172A]">
+                    <td className="py-3 px-3 sm:py-3.5 sm:px-4 text-sm font-bold text-[#0F172A]">
                       <span>{row.studentName}</span>
+                      <div className="sm:hidden text-[11px] font-medium text-[#475569] mt-0.5">
+                        Room: {row.expectedRoomLabel}
+                      </div>
                       {row.pendingPeerCheckIn && (
-                        <StatusBadge status="pending" className="ml-2">
+                        <StatusBadge status="pending" className="mt-1 sm:mt-0 sm:ml-2">
                           Pending peer verification
                         </StatusBadge>
                       )}
                     </td>
-                    <td className="py-3.5 px-4 text-sm font-semibold text-[#334155]">
+                    <td className="hidden sm:table-cell py-3.5 px-4 text-sm font-semibold text-[#334155]">
                       {row.expectedRoomLabel}
                     </td>
-                    <td className="py-3.5 px-4 text-sm font-bold text-[#B91C1C]">
+                    <td className="py-3 px-3 sm:py-3.5 sm:px-4 text-sm font-bold text-[#B91C1C]">
                       <span className="inline-flex items-center gap-1.5">
                         <HudyatIcon
                           name="pin"

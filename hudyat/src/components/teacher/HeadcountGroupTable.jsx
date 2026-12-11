@@ -31,19 +31,19 @@ export default function HeadcountGroupTable({
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="bg-[#F8FAFC]/70 border-b border-[#E2E8F0] text-[#475569]">
-              <th scope="col" className="py-3 px-4 text-xs font-bold">
+              <th scope="col" className="py-2.5 px-3 sm:py-3 sm:px-4 text-xs font-bold">
                 Group
               </th>
-              <th scope="col" className="py-3 px-4 text-xs font-bold">
+              <th scope="col" className="hidden sm:table-cell py-3 px-4 text-xs font-bold">
                 Progress
               </th>
-              <th scope="col" className="py-3 px-4 text-xs font-bold text-right">
+              <th scope="col" className="py-2.5 px-2.5 sm:py-3 sm:px-4 text-xs font-bold text-right">
                 Expected
               </th>
-              <th scope="col" className="py-3 px-4 text-xs font-bold text-right">
+              <th scope="col" className="py-2.5 px-2.5 sm:py-3 sm:px-4 text-xs font-bold text-right">
                 Accounted
               </th>
-              <th scope="col" className="py-3 px-4 text-xs font-bold text-right">
+              <th scope="col" className="py-2.5 px-3 sm:py-3 sm:px-4 text-xs font-bold text-right">
                 Missing
               </th>
             </tr>
@@ -87,7 +87,7 @@ export default function HeadcountGroupTable({
                           : 'hover:bg-[#F8FAFC]'
                     }
                   >
-                    <td className="py-2.5 px-4 text-sm font-bold text-[#0F172A]">
+                    <td className="py-2.5 px-3 sm:px-4 text-sm font-bold text-[#0F172A]">
                       {onSelectGroup ? (
                         <button
                           type="button"
@@ -114,9 +114,24 @@ export default function HeadcountGroupTable({
                           )}
                         </div>
                       )}
+                      {/* Compact inline progress bar on mobile (< sm) */}
+                      <div className="mt-1.5 flex items-center gap-2 sm:hidden">
+                        <div
+                          aria-hidden="true"
+                          className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#E2E8F0]"
+                        >
+                          <div
+                            className={`h-full rounded-full ${barColor}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="text-[11px] font-bold text-[#475569] tabular-nums">
+                          {pct}%
+                        </span>
+                      </div>
                     </td>
 
-                    <td className="py-3 px-4 min-w-[140px]">
+                    <td className="hidden sm:table-cell py-3 px-4 min-w-[140px]">
                       <div className="flex items-center gap-2.5">
                         <div
                           aria-hidden="true"
@@ -133,19 +148,19 @@ export default function HeadcountGroupTable({
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-4 text-right text-sm font-semibold tabular-nums hudyat-tabular">
+                    <td className="py-3 px-2.5 sm:py-3.5 sm:px-4 text-right text-sm font-semibold tabular-nums hudyat-tabular">
                       {group.expected}
                     </td>
 
-                    <td className="py-3.5 px-4 text-right text-sm font-bold tabular-nums hudyat-tabular text-[#15803D]">
+                    <td className="py-3 px-2.5 sm:py-3.5 sm:px-4 text-right text-sm font-bold tabular-nums hudyat-tabular text-[#15803D]">
                       {group.accounted}
                     </td>
 
                     <td
                       className={
                         group.missing > 0
-                          ? 'py-3.5 px-4 text-right text-sm font-extrabold tabular-nums hudyat-tabular text-[#B91C1C]'
-                          : 'py-3.5 px-4 text-right text-sm font-semibold tabular-nums hudyat-tabular text-[#475569]'
+                          ? 'py-3 px-3 sm:py-3.5 sm:px-4 text-right text-sm font-extrabold tabular-nums hudyat-tabular text-[#B91C1C]'
+                          : 'py-3 px-3 sm:py-3.5 sm:px-4 text-right text-sm font-semibold tabular-nums hudyat-tabular text-[#475569]'
                       }
                     >
                       <span>{group.missing}</span>

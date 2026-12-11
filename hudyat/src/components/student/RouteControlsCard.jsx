@@ -9,6 +9,8 @@ import StatusBanner from '../ui/StatusBanner.jsx';
 /**
  * Location selectors, optional room QR entry, accessibility toggle,
  * and dynamic building-scoped blocked-exit simulator.
+ * On mobile (< md), secondary options & hazard toggles compress into a clean
+ * expandable drawer so the evacuation route & map remain immediately visible.
  */
 export default function RouteControlsCard({
   campusId,
@@ -32,14 +34,15 @@ export default function RouteControlsCard({
   initialShowQrPanel = false,
 }) {
   const [showQrPanel, setShowQrPanel] = useState(initialShowQrPanel);
+  const [showMobileOptions, setShowMobileOptions] = useState(false);
 
   return (
-    <Card aria-label="Route controls" padding="compact" className="space-y-4">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <Card aria-label="Route controls" padding="compact" className="space-y-3.5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div>
           <label
             htmlFor="route-start-node"
-            className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-1.5"
+            className="block text-xs font-bold text-[#475569] mb-1"
           >
             Current Location (No GPS)
           </label>
@@ -47,7 +50,7 @@ export default function RouteControlsCard({
             id="route-start-node"
             value={startNodeId}
             onChange={(e) => onStartNodeChange(e.target.value)}
-            className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-950 focus:border-slate-900 focus:outline-none"
+            className="hudyat-input font-semibold"
           >
             {mapNodes
               .filter((n) => n.type !== NODE_TYPES.LIFT)
@@ -62,7 +65,7 @@ export default function RouteControlsCard({
         <div>
           <label
             htmlFor="route-target-node"
-            className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-1.5"
+            className="block text-xs font-bold text-[#475569] mb-1"
           >
             Assembly Destination
           </label>
@@ -70,7 +73,7 @@ export default function RouteControlsCard({
             id="route-target-node"
             value={targetNodeId}
             onChange={(e) => onTargetNodeChange(e.target.value)}
-            className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-950 focus:border-slate-900 focus:outline-none"
+            className="hudyat-input font-semibold"
           >
             <option value="">Nearest Reachable Assembly Area</option>
             {assemblyNodes.map((node) => (
@@ -82,107 +85,139 @@ export default function RouteControlsCard({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200">
-        <label className="inline-flex min-h-12 items-center gap-3 cursor-pointer text-sm font-bold text-slate-950 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2">
-          <input
-            type="checkbox"
-            checked={accessibleOnly}
-            onChange={(e) => onAccessibleOnlyChange(e.target.checked)}
-            className="h-5 w-5 rounded border-slate-900 accent-slate-950"
-          />
-          Step-free accessible route only (avoid stairs)
-        </label>
-
-        <Button
+      {/* Mobile compact toggle to keep route map uncluttered above the fold */}
+      <div className="flex items-center justify-between gap-2 md:hidden border-t border-[#E2E8F0] pt-2.5">
+        <button
           type="button"
-          variant={showQrPanel ? 'primary' : 'secondary'}
-          aria-expanded={showQrPanel}
-          onClick={() => setShowQrPanel((prev) => !prev)}
-          className="min-h-12"
+          onClick={() => setShowMobileOptions((prev) => !prev)}
+          aria-expanded={showMobileOptions}
+          className="inline-flex min-h-12 flex-1 items-center justify-between gap-2 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2 text-xs font-bold text-[#0B2545] cursor-pointer"
         >
-          {showQrPanel ? 'Hide Room QR Input' : 'Scan Room QR'}
-        </Button>
+          <span className="inline-flex items-center gap-2">
+            <HudyatIcon name="warning" className="h-4 w-4 text-[#0E7490]" />
+            <span>
+              Options &amp; Blocked Exits
+              {blockedNodeIds.length > 0 ? ` (${blockedNodeIds.length})` : ''}
+            </span>
+          </span>
+          <span aria-hidden="true" className="text-[#0E7490]">
+            {showMobileOptions ? 'Hide ▲' : 'Show ▼'}
+          </span>
+        </button>
       </div>
 
-      {showQrPanel && (
-        <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <form
-            onSubmit={onApplyQrLocation}
-            className="flex flex-col sm:flex-row gap-2"
-          >
-            <label htmlFor="route-qr-input" className="sr-only">
-              Enter Room or Corridor QR Payload
-            </label>
+      {/* Secondary Controls: always shown on md+, collapsible on mobile */}
+      <div
+        className={`${
+          showMobileOptions ? 'block' : 'hidden md:block'
+        } space-y-3.5`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2.5 md:pt-3 md:border-t md:border-[#E2E8F0]">
+          <label className="inline-flex min-h-12 items-center gap-2.5 cursor-pointer text-xs sm:text-sm font-bold text-[#0F172A] rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2">
             <input
-              id="route-qr-input"
-              type="text"
-              value={qrInput}
-              onChange={(e) => onQrInputChange(e.target.value)}
-              placeholder={`Scan/paste QR: HUDYAT|${campusId}|room|NGE-301`}
-              className="flex-1 min-h-12 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-950 focus:border-slate-900 focus:outline-none"
+              type="checkbox"
+              checked={accessibleOnly}
+              onChange={(e) => onAccessibleOnlyChange(e.target.checked)}
+              className="h-5 w-5 rounded border-[#0B2545] accent-[#0B2545]"
             />
-            <Button type="submit" variant="primary" className="min-h-12">
-              Set via QR
-            </Button>
-          </form>
+            Step-free accessible route only (avoid stairs)
+          </label>
 
-          {qrFeedback.text &&
-            (qrFeedback.type === 'error' ? (
-              <ErrorBanner message={qrFeedback.text} />
-            ) : (
-              <StatusBanner tone="success" message={qrFeedback.text} />
-            ))}
+          <Button
+            type="button"
+            variant={showQrPanel ? 'primary' : 'secondary'}
+            size="sm"
+            aria-expanded={showQrPanel}
+            onClick={() => setShowQrPanel((prev) => !prev)}
+            className="min-h-12"
+          >
+            <HudyatIcon name="qr" className="h-4 w-4 shrink-0" />
+            <span>{showQrPanel ? 'Hide Room QR Input' : 'Scan Room QR'}</span>
+          </Button>
         </div>
-      )}
 
-      <div className="pt-3 border-t border-slate-200 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
-            Blocked Exits / Hazard Rerouting
-            {activeBuildingLabel ? ` — ${activeBuildingLabel}` : ''} (click to
-            toggle blocked)
-          </p>
-          {blockedNodeIds.length > 0 && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={onClearBlockedNodes}
+        {showQrPanel && (
+          <div className="space-y-2.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-3">
+            <form
+              onSubmit={onApplyQrLocation}
+              className="flex flex-col sm:flex-row gap-2"
             >
-              Clear All Blocked ({blockedNodeIds.length})
-            </Button>
-          )}
-        </div>
+              <label htmlFor="route-qr-input" className="sr-only">
+                Enter Room or Corridor QR Payload
+              </label>
+              <input
+                id="route-qr-input"
+                type="text"
+                value={qrInput}
+                onChange={(e) => onQrInputChange(e.target.value)}
+                placeholder={`Scan/paste QR: HUDYAT|${campusId}|room|NGE-301`}
+                className="hudyat-input flex-1"
+              />
+              <Button type="submit" variant="primary" className="min-h-12">
+                Set via QR
+              </Button>
+            </form>
 
-        {blockableNodes.length === 0 ? (
-          <p className="text-sm font-medium text-slate-700">
-            No corridors, stairs, or exits configured for{' '}
-            {activeBuildingLabel || 'this location'} yet.
-          </p>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            {blockableNodes.map((node) => {
-              const isBlocked = blockedNodeIds.includes(node.id);
-              return (
-                <Button
-                  key={node.id}
-                  variant={isBlocked ? 'danger' : 'secondary'}
-                  size="sm"
-                  aria-pressed={isBlocked}
-                  onClick={() => onToggleBlockedNode(node.id)}
-                  className="rounded-full"
-                >
-                  {isBlocked && (
-                    <HudyatIcon name="warning" className="h-3.5 w-3.5 shrink-0" />
-                  )}
-                  <span>
-                    {isBlocked ? 'BLOCKED: ' : 'Block '}
-                    {node.label}
-                  </span>
-                </Button>
-              );
-            })}
+            {qrFeedback.text &&
+              (qrFeedback.type === 'error' ? (
+                <ErrorBanner message={qrFeedback.text} />
+              ) : (
+                <StatusBanner tone="success" message={qrFeedback.text} />
+              ))}
           </div>
         )}
+
+        <div className="pt-3 border-t border-[#E2E8F0] space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold text-[#475569]">
+              Blocked Exits / Hazard Rerouting
+              {activeBuildingLabel ? ` — ${activeBuildingLabel}` : ''}
+            </p>
+            {blockedNodeIds.length > 0 && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={onClearBlockedNodes}
+              >
+                Clear All Blocked ({blockedNodeIds.length})
+              </Button>
+            )}
+          </div>
+
+          {blockableNodes.length === 0 ? (
+            <p className="text-sm font-medium text-[#475569]">
+              No corridors, stairs, or exits configured for{' '}
+              {activeBuildingLabel || 'this location'} yet.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {blockableNodes.map((node) => {
+                const isBlocked = blockedNodeIds.includes(node.id);
+                return (
+                  <Button
+                    key={node.id}
+                    variant={isBlocked ? 'danger' : 'secondary'}
+                    size="sm"
+                    aria-pressed={isBlocked}
+                    onClick={() => onToggleBlockedNode(node.id)}
+                    className="rounded-full"
+                  >
+                    {isBlocked && (
+                      <HudyatIcon
+                        name="warning"
+                        className="h-3.5 w-3.5 shrink-0"
+                      />
+                    )}
+                    <span>
+                      {isBlocked ? 'BLOCKED: ' : 'Block '}
+                      {node.label}
+                    </span>
+                  </Button>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </Card>
   );

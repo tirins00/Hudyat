@@ -8,8 +8,8 @@ const TONE_CLASSES = Object.freeze({
 });
 
 const PADDING_CLASSES = Object.freeze({
-  default: 'p-5 sm:p-6',
-  compact: 'p-4 sm:p-5',
+  default: 'p-4 sm:p-6',
+  compact: 'p-3.5 sm:p-5',
   none: 'p-0',
 });
 
@@ -38,15 +38,15 @@ export default function Card({
   return (
     <Component className={classes} {...rest}>
       {(title || subtitle || headerAction) && (
-        <div className="mb-4 pb-3.5 border-b border-[#E2E8F0] flex flex-wrap items-start justify-between gap-3">
+        <div className="mb-3 sm:mb-4 pb-2.5 sm:pb-3.5 border-b border-[#E2E8F0] flex flex-wrap items-start justify-between gap-2.5">
           <div className="min-w-0">
             {title && (
-              <h2 className="text-lg font-extrabold tracking-tight text-[#0B2545]">
+              <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-[#0B2545]">
                 {title}
               </h2>
             )}
             {subtitle && (
-              <p className="mt-1 text-base sm:text-sm font-normal text-[#475569]">
+              <p className="mt-0.5 text-xs sm:text-sm font-normal text-[#475569]">
                 {subtitle}
               </p>
             )}

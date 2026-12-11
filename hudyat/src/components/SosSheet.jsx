@@ -127,7 +127,7 @@ export function SosSheet({
       className="overflow-hidden border-2 border-[#B91C1C]"
     >
       {/* Campus Emergency Call-Box Header with Radiating Signal Arcs */}
-      <div className="relative overflow-hidden bg-[#B91C1C] px-5 py-5 text-white flex items-start justify-between gap-3">
+      <div className="relative overflow-hidden bg-[#B91C1C] px-4 py-4 sm:px-5 sm:py-5 text-white flex items-start justify-between gap-3">
         <svg
           aria-hidden="true"
           viewBox="0 0 180 180"
@@ -165,7 +165,7 @@ export function SosSheet({
         )}
       </div>
 
-      <div className="p-5 sm:p-6 space-y-5 bg-white">
+      <div className="p-4 sm:p-6 space-y-4 sm:space-y-5 bg-white">
         {sentSosSnapshot ? (
           <div
             role="status"
@@ -235,14 +235,14 @@ export function SosSheet({
                     onClick={() => setSelectedPreset(preset.label)}
                     className={
                       isSelected
-                        ? 'min-h-16 w-full px-4 py-3 rounded-xl text-left border-2 border-[#7F1D1D] bg-[#B91C1C] text-white font-bold text-base shadow-sm cursor-pointer flex items-center justify-between gap-3 transition-colors'
-                        : 'min-h-16 w-full px-4 py-3 rounded-xl text-left border-2 border-[#CBD5E1] bg-white text-[#0F172A] font-semibold text-base hover:border-[#B91C1C] hover:bg-[#FEF2F2]/40 cursor-pointer flex items-center justify-between gap-3 transition-colors'
+                        ? 'min-h-14 sm:min-h-16 w-full px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl text-left border-2 border-[#7F1D1D] bg-[#B91C1C] text-white font-bold text-sm sm:text-base shadow-sm cursor-pointer flex items-center justify-between gap-2.5 transition-colors'
+                        : 'min-h-14 sm:min-h-16 w-full px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl text-left border-2 border-[#CBD5E1] bg-white text-[#0F172A] font-semibold text-sm sm:text-base hover:border-[#B91C1C] hover:bg-[#FEF2F2]/40 cursor-pointer flex items-center justify-between gap-2.5 transition-colors'
                     }
                   >
-                    <span className="flex items-center gap-3 min-w-0">
+                    <span className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                       <span
                         aria-hidden="true"
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
+                        className={`flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg ${
                           isSelected
                             ? 'bg-white text-[#B91C1C]'
                             : 'bg-[#FEF2F2] text-[#B91C1C] border border-[#B91C1C]/25'
@@ -255,7 +255,7 @@ export function SosSheet({
                       </span>
                     </span>
                     <span
-                      className={`text-xs font-semibold shrink-0 ${
+                      className={`hidden sm:inline text-xs font-semibold shrink-0 ${
                         isSelected ? 'text-red-100' : 'text-[#475569]'
                       }`}
                     >

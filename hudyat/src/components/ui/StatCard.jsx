@@ -44,22 +44,22 @@ export default function StatCard({
 
   return (
     <div
-      className={`hudyat-stat-card relative overflow-hidden min-h-[104px] pl-5 ${styles.container} ${className}`.trim()}
+      className={`hudyat-stat-card relative overflow-hidden min-h-[82px] sm:min-h-[104px] p-3.5 pl-4 sm:p-5 sm:pl-5 ${styles.container} ${className}`.trim()}
     >
       <span
         aria-hidden="true"
         className={`absolute inset-y-0 left-0 w-1.5 ${styles.notch}`}
       />
-      <span className={`text-xs font-bold tracking-wide ${styles.label}`}>
+      <span className={`text-[11px] sm:text-xs font-bold tracking-wide ${styles.label}`}>
         {label}
       </span>
       <span
-        className={`hudyat-display mt-2 text-3xl sm:text-[34px] font-extrabold tabular-nums hudyat-tabular leading-none tracking-tight ${styles.value}`}
+        className={`hudyat-display mt-1 sm:mt-2 text-2xl sm:text-[34px] font-extrabold tabular-nums hudyat-tabular leading-none tracking-tight ${styles.value}`}
       >
         {value}
       </span>
       {helper && (
-        <span className={`mt-2 text-xs font-medium leading-snug ${styles.helper}`}>
+        <span className={`mt-1 sm:mt-2 text-[11px] sm:text-xs font-medium leading-snug ${styles.helper}`}>
           {helper}
         </span>
       )}

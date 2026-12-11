@@ -164,21 +164,21 @@ export default function HeadcountRosterTable({
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="bg-[#F8FAFC]/60 border-b border-[#E2E8F0] text-[#475569]">
-              <th scope="col" className="py-3 px-4 text-xs font-bold">
+              <th scope="col" className="py-2.5 px-3 sm:py-3 sm:px-4 text-xs font-bold">
                 Student
               </th>
-              <th scope="col" className="py-3 px-4 text-xs font-bold">
+              <th scope="col" className="hidden sm:table-cell py-3 px-4 text-xs font-bold">
                 Student No.
               </th>
-              <th scope="col" className="py-3 px-4 text-xs font-bold">
+              <th scope="col" className="hidden md:table-cell py-3 px-4 text-xs font-bold">
                 Section / Group
               </th>
-              <th scope="col" className="py-3 px-4 text-xs font-bold">
+              <th scope="col" className="py-2.5 px-3 sm:py-3 sm:px-4 text-xs font-bold">
                 Status
               </th>
               {showQuickAction && (
-                <th scope="col" className="py-3 px-4 text-xs font-bold text-right">
-                  Quick Check-In
+                <th scope="col" className="py-2.5 px-3 sm:py-3 sm:px-4 text-xs font-bold text-right">
+                  Check-In
                 </th>
               )}
             </tr>
@@ -214,21 +214,25 @@ export default function HeadcountRosterTable({
                         : 'hover:bg-[#F8FAFC]'
                     }
                   >
-                    <td className="py-3.5 px-4 text-base sm:text-sm font-bold text-[#0F172A]">
+                    <td className="py-3 px-3 sm:py-3.5 sm:px-4 text-sm font-bold text-[#0F172A]">
                       <div>{row.displayName}</div>
+                      <div className="sm:hidden text-[11px] font-medium text-[#475569] mt-0.5 tabular-nums">
+                        {row.studentNo ? `${row.studentNo} · ` : ''}
+                        {row.displayLabel}
+                      </div>
                       {row.status === ROSTER_STATUSES.SOS && row.sosMessage && (
                         <div className="text-xs font-semibold text-[#B91C1C] mt-0.5">
                           SOS: {row.sosMessage}
                         </div>
                       )}
                     </td>
-                    <td className="py-3.5 px-4 text-sm font-mono font-medium text-[#475569] tabular-nums">
+                    <td className="hidden sm:table-cell py-3.5 px-4 text-sm font-mono font-medium text-[#475569] tabular-nums">
                       {row.studentNo || '—'}
                     </td>
-                    <td className="py-3.5 px-4 text-sm font-semibold text-[#334155]">
+                    <td className="hidden md:table-cell py-3.5 px-4 text-sm font-semibold text-[#334155]">
                       {row.displayLabel}
                     </td>
-                    <td className="py-3.5 px-4 text-sm">
+                    <td className="py-3 px-3 sm:py-3.5 sm:px-4 text-sm">
                       <div className="inline-flex flex-wrap items-center gap-2">
                         <StatusBadge
                           status={ROSTER_BADGE_STATUS[row.status] || 'idle'}
