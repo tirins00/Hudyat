@@ -35,6 +35,7 @@ export default function QrSheetFilterToolbar({
             size="sm"
             aria-pressed={filterMode === tab.id}
             onClick={() => onSelectFilterMode(tab.id)}
+            className="rounded-full"
           >
             {tab.label}
           </Button>
@@ -52,7 +53,7 @@ export default function QrSheetFilterToolbar({
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Search by node ID, label, building…"
-            className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-950 focus:border-slate-900 focus:outline-none"
+            className="hudyat-input"
           />
         </div>
 

@@ -18,10 +18,10 @@ const PHASE_COPY = Object.freeze({
   [DRILL_PHASES.EVACUATE]: {
     badgeStatus: 'evacuate',
     label: 'Active: Evacuate Now',
-    tone: 'danger',
+    tone: 'evacuate',
   },
   [DRILL_PHASES.ENDED]: {
-    badgeStatus: 'ended',
+    badgeStatus: 'safe',
     label: 'All Clear — Standby',
     tone: 'success',
   },
@@ -33,8 +33,8 @@ const CAMPUS_DISPLAY_NAMES = Object.freeze({
 });
 
 /**
- * Compact top status header card shared by Student, Teacher, Coordinator,
- * and Admin home views showing campus identity and live drill status pill.
+ * Compact top status header card shared by role views showing campus identity
+ * and live drill status pill.
  */
 export default function CampusStatusHeader({
   action,
@@ -66,10 +66,8 @@ export default function CampusStatusHeader({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1.5 min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="text-xs font-extrabold uppercase tracking-widest text-slate-600">
-              Campus
-            </span>
-            <span className="text-sm font-extrabold text-slate-950">
+            <span className="text-xs font-semibold text-[#475569]">Campus</span>
+            <span className="text-sm font-bold text-[#0F172A]">
               {campusName}
             </span>
             <StatusBadge
@@ -80,7 +78,7 @@ export default function CampusStatusHeader({
             </StatusBadge>
           </div>
 
-          <p className="text-sm font-medium text-slate-700">
+          <p className="text-base sm:text-sm font-normal text-[#475569]">
             {latestDrill && isLive
               ? `Live drill in progress: ${latestDrill.title}`
               : helperText ||

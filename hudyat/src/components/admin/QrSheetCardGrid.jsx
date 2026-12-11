@@ -1,9 +1,14 @@
 import { NODE_TYPES } from '../../types/models.js';
 import Button from '../ui/Button.jsx';
+import HudyatIcon from '../ui/HudyatIcon.jsx';
+import HudyatLogo from '../ui/HudyatLogo.jsx';
 import StatusBadge from '../ui/StatusBadge.jsx';
 
 /**
- * Responsive grid of printable campus QR poster cards.
+ * Printable physical campus signage QR plaques:
+ * Styled like wall-mounted muster-point placards with Green (#15803D) header
+ * for Assembly Check-In points, Navy (#0B2545) header for campus locations,
+ * oversized QR frame, and clear printed manual fallback code.
  */
 export default function QrSheetCardGrid({
   nodes,
@@ -25,63 +30,106 @@ export default function QrSheetCardGrid({
         return (
           <article
             key={node.id}
-            className={`rounded-2xl border bg-white p-5 shadow-sm flex flex-col justify-between break-inside-avoid ${
+            className={`overflow-hidden rounded-xl border-2 bg-white shadow-[0_4px_14px_rgba(11,37,69,0.06)] flex flex-col justify-between break-inside-avoid ${
               isIncluded
                 ? isAssembly
-                  ? 'border-emerald-400'
-                  : 'border-slate-300'
-                : 'border-slate-200 opacity-50 print:hidden'
+                  ? 'border-[#15803D]'
+                  : 'border-[#0B2545]'
+                : 'border-[#CBD5E1] opacity-50 print:hidden'
             }`}
           >
             <div>
-              <div className="flex items-start justify-between gap-2 mb-3">
-                <div>
-                  <p className="text-xs font-extrabold uppercase tracking-widest text-slate-600">
+              {/* Wall-Mounted Signage Header Band */}
+              <div
+                className={`px-4 py-3 text-white flex items-center justify-between gap-2 ${
+                  isAssembly ? 'bg-[#15803D]' : 'bg-[#0B2545]'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <HudyatLogo className="h-5 w-5 shrink-0 text-white" />
+                  <span className="hudyat-display truncate text-xs font-extrabold tracking-[0.14em]">
                     {isAssembly
-                      ? 'HUDYAT ASSEMBLY CHECK-IN'
+                      ? 'HUDYAT ASSEMBLY POINT'
                       : 'HUDYAT LOCATION TAG'}
-                  </p>
-                  <h2 className="mt-0.5 text-lg font-extrabold text-slate-950 leading-tight">
-                    {node.label}
-                  </h2>
+                  </span>
                 </div>
-                <StatusBadge status={isAssembly ? 'safe' : 'idle'}>
+                <StatusBadge
+                  status={isAssembly ? 'safe' : 'idle'}
+                  className="border-white/35 bg-white/15 text-white"
+                >
                   {node.type}
                 </StatusBadge>
               </div>
 
-              <div className="my-3 flex items-center justify-center rounded-xl border border-slate-200 bg-white p-3">
-                {qrUrl ? (
-                  <img
-                    src={qrUrl}
-                    alt={`QR code for ${node.label}: ${node.qrPayload}`}
-                    className="h-48 w-48 object-contain"
-                  />
-                ) : (
-                  <div className="h-48 w-48 flex items-center justify-center text-xs font-bold text-slate-600">
-                    Rendering QR…
+              <div className="p-5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h2 className="text-xl font-extrabold text-[#0F172A] leading-tight">
+                      {node.label}
+                    </h2>
+                    <p className="mt-1 text-xs font-semibold text-[#475569]">
+                      {node.buildingId ? `Building ${node.buildingId}` : 'Campus Grounds'}
+                      {typeof node.floor === 'number'
+                        ? ` · Floor ${node.floor}`
+                        : ''}
+                    </p>
                   </div>
-                )}
-              </div>
+                </div>
 
-              <p className="text-xs font-bold text-slate-700">
-                ID:{' '}
-                <span className="font-extrabold text-slate-950">{node.id}</span>
-                {node.buildingId ? ` · Bldg ${node.buildingId}` : ' · Grounds'}
-                {typeof node.floor === 'number' ? ` · Floor ${node.floor}` : ''}
-              </p>
-              <p className="mt-1.5 rounded-lg bg-slate-100 border border-slate-200 px-2.5 py-1.5 font-mono text-xs font-bold text-slate-950 break-all">
-                {node.qrPayload}
-              </p>
+                {/* Optical QR Scan Plaque */}
+                <div className="relative my-4 flex items-center justify-center rounded-xl border-2 border-[#CBD5E1] bg-white p-4">
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-2 left-2 h-2 w-2 rounded-full bg-[#CBD5E1]"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-2 right-2 h-2 w-2 rounded-full bg-[#CBD5E1]"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="absolute bottom-2 left-2 h-2 w-2 rounded-full bg-[#CBD5E1]"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="absolute bottom-2 right-2 h-2 w-2 rounded-full bg-[#CBD5E1]"
+                  />
+
+                  {qrUrl ? (
+                    <img
+                      src={qrUrl}
+                      alt={`QR code for ${node.label}: ${node.qrPayload}`}
+                      className="h-48 w-48 object-contain"
+                    />
+                  ) : (
+                    <div className="h-48 w-48 flex items-center justify-center text-xs font-semibold text-[#475569]">
+                      Rendering QR…
+                    </div>
+                  )}
+                </div>
+
+                {/* Human-Readable Fallback Zone Code Band */}
+                <div className="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2.5 text-center space-y-1">
+                  <p className="text-[11px] font-bold text-[#475569]">
+                    Manual Fallback Code
+                  </p>
+                  <p className="hudyat-display text-lg font-extrabold tracking-wider text-[#0B2545]">
+                    {node.id}
+                  </p>
+                  <p className="font-mono text-[11px] font-semibold text-[#475569] break-all">
+                    {node.qrPayload}
+                  </p>
+                </div>
+              </div>
             </div>
 
-            <div className="mt-4 pt-3 border-t border-slate-200 flex items-center justify-between gap-2 print:hidden">
-              <label className="inline-flex min-h-12 items-center gap-2 text-xs font-bold text-slate-900 cursor-pointer">
+            <div className="px-5 py-3 border-t border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-2 print:hidden">
+              <label className="inline-flex min-h-12 items-center gap-2 text-xs font-bold text-[#0F172A] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={isIncluded}
                   onChange={() => onToggleSelection(node.id)}
-                  className="h-5 w-5 rounded border-slate-900 accent-slate-950"
+                  className="h-5 w-5 rounded border-[#0B2545] accent-[#0B2545]"
                 />
                 Include in print
               </label>
@@ -92,7 +140,11 @@ export default function QrSheetCardGrid({
                 onClick={() => onDownloadPng(node)}
                 disabled={!qrUrl}
               >
-                Download PNG
+                <HudyatIcon
+                  name="download"
+                  className="h-4 w-4 shrink-0 text-[#0E7490]"
+                />
+                <span>Download PNG</span>
               </Button>
             </div>
           </article>

@@ -61,7 +61,7 @@ export default function CampusGraphPreviewCard({
               aria-label="Map building filter"
               value={selectedBuilding}
               onChange={(e) => onSelectedBuildingChange(e.target.value)}
-              className="min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold"
+              className="hudyat-input w-auto text-xs font-bold"
             >
               {buildings.length === 0 ? (
                 <option value="">No buildings yet</option>
@@ -79,7 +79,7 @@ export default function CampusGraphPreviewCard({
             aria-label="Map floor filter"
             value={String(selectedFloor)}
             onChange={(e) => onSelectedFloorChange(e.target.value)}
-            className="min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold"
+            className="hudyat-input w-auto text-xs font-bold"
           >
             {floors.length === 0 ? (
               <option value="1">Floor 1</option>
@@ -96,7 +96,7 @@ export default function CampusGraphPreviewCard({
             aria-label="Test start node"
             value={testStartNodeId}
             onChange={(e) => onTestStartNodeChange(e.target.value)}
-            className="min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold"
+            className="hudyat-input w-auto text-xs font-bold"
           >
             <option value="">No Route Overlay</option>
             {mapNodes
@@ -110,7 +110,7 @@ export default function CampusGraphPreviewCard({
 
           {isAdmin && onToggleConnectMode && (
             <Button
-              variant={connectMode ? 'primary' : 'secondary'}
+              variant={connectMode ? 'accent' : 'secondary'}
               size="sm"
               aria-pressed={connectMode}
               onClick={onToggleConnectMode}
@@ -121,7 +121,7 @@ export default function CampusGraphPreviewCard({
 
           {isAdmin && (
             <Button
-              variant={pickCoordsOnMap ? 'primary' : 'secondary'}
+              variant={pickCoordsOnMap ? 'accent' : 'secondary'}
               size="sm"
               aria-pressed={pickCoordsOnMap}
               onClick={onTogglePickCoords}

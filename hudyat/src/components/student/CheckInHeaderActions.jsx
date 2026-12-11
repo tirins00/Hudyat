@@ -1,4 +1,5 @@
 import Button from '../ui/Button.jsx';
+import HudyatIcon from '../ui/HudyatIcon.jsx';
 
 /**
  * Header action bar for CheckInScreen (SOS trigger + Demo/Live mode toggle).
@@ -12,7 +13,8 @@ export default function CheckInHeaderActions({
   return (
     <>
       <Button variant="danger" onClick={onOpenSos}>
-        SOS
+        <HudyatIcon name="sos-bell" className="h-4 w-4 shrink-0" />
+        <span>SOS</span>
       </Button>
       {showDemoControls && (
         <Button variant="primary" onClick={onToggleMode}>

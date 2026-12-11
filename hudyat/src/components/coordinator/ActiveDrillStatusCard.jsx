@@ -17,7 +17,7 @@ export default function ActiveDrillStatusCard({
 
   const tone =
     drill.phase === DRILL_PHASES.EVACUATE
-      ? 'danger'
+      ? 'evacuate'
       : drill.phase === DRILL_PHASES.DCH
         ? 'warning'
         : 'success';
@@ -25,24 +25,24 @@ export default function ActiveDrillStatusCard({
   return (
     <Card tone={tone} padding="compact">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
+        <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+            <span className="text-xs font-semibold text-[#475569]">
               CIT-University ({drill.campusId})
             </span>
             <StatusBadge status={drill.phase} pulse={isLive}>
               {phaseLabel}
             </StatusBadge>
           </div>
-          <h2 className="mt-1 text-lg font-extrabold text-slate-950">
+          <h2 className="text-lg font-extrabold text-[#0F172A]">
             {drill.title}
           </h2>
-          <p className="text-sm font-semibold text-slate-700">
-            Scenario: {drill.scenario} • DCH: {drill.dchDurationSec}s
+          <p className="text-sm font-medium text-[#334155] tabular-nums hudyat-tabular">
+            Scenario: {drill.scenario} · DCH: {drill.dchDurationSec}s
           </p>
         </div>
 
-        <StatusBadge status="safe">
+        <StatusBadge status="safe" className="tabular-nums hudyat-tabular">
           {countedResponsesCount}/{expectedCount}{' '}
           {requiresQrVerification ? 'Verified Evacuations' : 'Responded'}
         </StatusBadge>

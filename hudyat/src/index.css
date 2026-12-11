@@ -1,18 +1,97 @@
 @import "tailwindcss";
 
-/* Safe visual alert pulse: 1.2s cycle (~0.83 Hz), strictly under the 3 Hz limit. */
+/*
+ * HUDYAT Architectural Public-Safety Design System
+ * Modeled after physical wayfinding signage, civil-defense broadcast placards,
+ * and campus seismic command consoles. Calm Navy/Teal standby chrome;
+ * strict semantic phase colors reserved ONLY for active drill/alert states.
+ */
+:root {
+  --hudyat-navy: #0b2545;
+  --hudyat-navy-deep: #071931;
+  --hudyat-navy-hover: #133663;
+  --hudyat-teal: #0e7490;
+  --hudyat-teal-hover: #0b5e75;
+  --hudyat-canvas: #f8fafc;
+  --hudyat-surface: #ffffff;
+  --hudyat-text: #0f172a;
+  --hudyat-muted: #475569;
+  --hudyat-border: #cbd5e1;
+
+  /* Strict Drill Phase Palette (NEVER decorative) */
+  --hudyat-phase-dch: #f59e0b;
+  --hudyat-phase-dch-ink: #111827;
+  --hudyat-phase-evacuate: #c2410c;
+  --hudyat-phase-evacuate-ink: #ffffff;
+  --hudyat-phase-danger: #b91c1c;
+  --hudyat-phase-danger-ink: #ffffff;
+  --hudyat-phase-safe: #15803d;
+  --hudyat-phase-safe-ink: #ffffff;
+  --hudyat-phase-inactive: #6b7280;
+  --hudyat-phase-inactive-ink: #ffffff;
+
+  --hudyat-font-display: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system,
+    sans-serif;
+  --hudyat-font-body: 'Inter', system-ui, -apple-system, BlinkMacSystemFont,
+    'Segoe UI', Roboto, sans-serif;
+
+  --hudyat-shadow-plaque: 0 1px 0 rgba(11, 37, 69, 0.08), 0 6px 18px rgba(11, 37, 69, 0.04);
+  --hudyat-shadow-elevated: 0 10px 28px rgba(11, 37, 69, 0.14);
+}
+
+@layer base {
+  html {
+    font-family: var(--hudyat-font-body);
+    color: var(--hudyat-text);
+    background-color: var(--hudyat-canvas);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--hudyat-text);
+    background-color: var(--hudyat-canvas);
+  }
+
+  h1,
+  h2,
+  h3,
+  .hudyat-display {
+    font-family: var(--hudyat-font-display);
+  }
+}
+
+/* Subtle architectural blueprint dot-grid canvas evoking campus floor plans */
+.hudyat-blueprint-canvas {
+  background-color: #f8fafc;
+  background-image: radial-gradient(rgba(11, 37, 69, 0.11) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Quiet architectural signal-arc watermark for Navy signage panels */
+.hudyat-signal-grid {
+  background-color: #0b2545;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Safe visual alert pulse: 1.4s cycle (~0.71 Hz), strictly below 3 Hz threshold. */
 @keyframes hudyat-safe-pulse {
   0%,
   100% {
     opacity: 1;
   }
   50% {
-    opacity: 0.35;
+    opacity: 0.36;
   }
 }
 
 .hudyat-alert-pulse {
-  animation: hudyat-safe-pulse 1.2s ease-in-out infinite;
+  animation: hudyat-safe-pulse 1.4s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -21,62 +100,100 @@
   }
 }
 
-/* Standardized Hudyat Design System (min 48x48px touch target, WCAG AA >=4.5:1 contrast) */
+/* Standardized HUDYAT Signage Primitives (min 48x48px touch target, >=4.5:1 contrast) */
 @layer components {
+  .hudyat-tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
   .hudyat-btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl border font-semibold transition-all duration-150 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800 disabled:opacity-50 disabled:cursor-not-allowed min-h-12 min-w-12 px-5 py-2.5 text-sm cursor-pointer select-none;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border-2 font-bold transition-colors duration-150 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E7490] disabled:opacity-50 disabled:cursor-not-allowed min-h-12 min-w-12 px-5 py-2.5 text-base sm:text-sm cursor-pointer select-none;
+    font-family: var(--hudyat-font-display);
   }
 
   .hudyat-btn-sm {
-    @apply min-h-12 min-w-12 px-3.5 py-2 text-xs;
+    @apply min-h-12 min-w-12 px-4 py-2 text-sm sm:text-xs;
   }
 
   .hudyat-btn-primary {
-    @apply border-slate-900 bg-[#0F172A] text-white hover:bg-[#1E293B] hover:border-[#1E293B] shadow-xs;
+    @apply border-[#0B2545] bg-[#0B2545] text-white hover:bg-[#133663] hover:border-[#133663];
+    box-shadow: 0 2px 0 rgba(7, 25, 49, 0.35);
+  }
+
+  .hudyat-btn-accent {
+    @apply border-[#0E7490] bg-[#0E7490] text-white hover:bg-[#0B5E75] hover:border-[#0B5E75];
+    box-shadow: 0 2px 0 rgba(11, 94, 117, 0.35);
   }
 
   .hudyat-btn-secondary {
-    @apply border-slate-300 bg-white text-slate-800 hover:bg-slate-50 hover:border-slate-400 shadow-xs;
+    @apply border-[#CBD5E1] bg-white text-[#0B2545] hover:bg-[#F1F5F9] hover:border-[#0B2545];
   }
 
   .hudyat-btn-danger {
-    @apply border-red-700 bg-red-600 text-white hover:bg-red-700 focus-visible:outline-red-700 shadow-xs;
+    @apply border-[#991B1B] bg-[#B91C1C] text-white hover:bg-[#991B1B] focus-visible:outline-[#B91C1C];
+    box-shadow: 0 2px 0 rgba(127, 29, 29, 0.45);
+  }
+
+  .hudyat-btn-evacuate {
+    @apply border-[#9A3412] bg-[#C2410C] text-white hover:bg-[#9A3412] focus-visible:outline-[#C2410C];
+    box-shadow: 0 2px 0 rgba(124, 45, 18, 0.45);
+  }
+
+  .hudyat-btn-dch {
+    @apply border-[#B45309] bg-[#F59E0B] text-[#111827] hover:bg-[#D97706] focus-visible:outline-[#111827];
+    box-shadow: 0 2px 0 rgba(146, 64, 14, 0.35);
   }
 
   .hudyat-btn-success {
-    @apply border-emerald-800 bg-emerald-700 text-white hover:bg-emerald-800 focus-visible:outline-emerald-800 shadow-xs;
+    @apply border-[#166534] bg-[#15803D] text-white hover:bg-[#166534] focus-visible:outline-[#15803D];
+    box-shadow: 0 2px 0 rgba(20, 83, 45, 0.4);
   }
 
   .hudyat-btn-ghost {
-    @apply border-transparent bg-transparent text-slate-800 hover:bg-slate-200/80 hover:text-slate-950;
+    @apply border-transparent bg-transparent text-[#0B2545] hover:bg-[#0B2545]/8 hover:text-[#0B2545];
   }
 
   .hudyat-card {
-    @apply bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5 sm:p-6;
+    @apply bg-white rounded-xl border border-[#CBD5E1] p-5 sm:p-6;
+    box-shadow: var(--hudyat-shadow-plaque);
   }
 
   .hudyat-stat-card {
-    @apply bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 sm:p-5 flex flex-col justify-center;
+    @apply bg-white rounded-xl border border-[#CBD5E1] p-4 sm:p-5 flex flex-col justify-between;
+    box-shadow: var(--hudyat-shadow-plaque);
   }
 
+  .hudyat-input {
+    @apply w-full min-h-12 rounded-xl border-2 border-[#CBD5E1] bg-white px-3.5 py-2.5 text-base sm:text-sm font-medium text-[#0F172A] placeholder:text-[#64748B] transition-colors focus:border-[#0B2545] focus:outline-none focus:ring-2 focus:ring-[#0E7490]/25 disabled:bg-[#F1F5F9] disabled:text-[#64748B];
+  }
+
+  /* 999px semantic status pills — always combine color + filled icon + short text */
   .hudyat-badge {
-    @apply inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-extrabold uppercase tracking-wider whitespace-nowrap;
+    @apply inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold tracking-wide whitespace-nowrap;
+    font-family: var(--hudyat-font-display);
   }
 
   .hudyat-badge-dch {
-    @apply border-amber-400 bg-amber-100 text-amber-950;
+    @apply border-[#B45309] bg-[#F59E0B] text-[#111827];
   }
 
   .hudyat-badge-evacuate {
-    @apply border-red-400 bg-red-100 text-red-950;
+    @apply border-[#9A3412] bg-[#C2410C] text-white;
   }
 
-  .hudyat-badge-ended,
+  .hudyat-badge-danger {
+    @apply border-[#7F1D1D] bg-[#B91C1C] text-white;
+  }
+
+  .hudyat-badge-ended {
+    @apply border-[#4B5563] bg-[#6B7280] text-white;
+  }
+
   .hudyat-badge-safe {
-    @apply border-emerald-400 bg-emerald-100 text-emerald-950;
+    @apply border-[#14532D] bg-[#15803D] text-white;
   }
 
   .hudyat-badge-idle {
-    @apply border-slate-300 bg-slate-100 text-slate-800;
+    @apply border-[#CBD5E1] bg-[#F1F5F9] text-[#334155];
   }
 }

@@ -18,34 +18,43 @@ export default function DrillPhaseTracker({
           const isConcluded = idx === currentIdx && isEndedPhase;
           const isDone = idx < currentIdx || isConcluded;
           const isCurrent = idx === currentIdx && !isEndedPhase;
+          const activeBorder =
+            phase === DRILL_PHASES.EVACUATE
+              ? 'border-[#C2410C] bg-[#FFF7ED]'
+              : 'border-[#F59E0B] bg-[#FFFBEB]';
+          const activeCircle =
+            phase === DRILL_PHASES.EVACUATE
+              ? 'bg-[#C2410C] text-white'
+              : 'bg-[#F59E0B] text-[#111827]';
+
           return (
             <li
               key={phase}
               className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 ${
                 isCurrent
-                  ? 'border-slate-900 bg-slate-50'
+                  ? activeBorder
                   : isDone
-                    ? 'border-emerald-300 bg-emerald-50/70'
-                    : 'border-slate-200 bg-white text-slate-600'
+                    ? 'border-[#15803D]/35 bg-[#F0FDF4]'
+                    : 'border-[#E2E8F0] bg-white text-[#475569]'
               }`}
             >
               <div className="flex items-center gap-3 min-w-0">
                 <span
-                  className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-extrabold text-white ${
+                  className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-extrabold tabular-nums ${
                     isDone
-                      ? 'bg-emerald-700'
+                      ? 'bg-[#15803D] text-white'
                       : isCurrent
-                        ? 'bg-[#0F172A]'
-                        : 'bg-slate-400'
+                        ? activeCircle
+                        : 'bg-[#CBD5E1] text-[#334155]'
                   }`}
                 >
                   {idx + 1}
                 </span>
                 <div className="min-w-0">
-                  <div className="text-sm font-bold text-slate-950 truncate">
+                  <div className="text-sm font-bold text-[#0F172A] truncate">
                     {phaseLabels[phase] || phase}
                   </div>
-                  <div className="text-xs font-medium text-slate-600">
+                  <div className="text-xs font-medium text-[#475569]">
                     {isConcluded
                       ? 'Drill Concluded'
                       : isDone

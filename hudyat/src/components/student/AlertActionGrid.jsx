@@ -1,57 +1,75 @@
-import Button from '../ui/Button.jsx';
-import Card from '../ui/Card.jsx';
+import { DRILL_PHASES } from '../../types/models.js';
+import HudyatIcon from '../ui/HudyatIcon.jsx';
 
 /**
- * Consolidated, non-overlapping next-step drill actions shown on AlertScreen.
+ * Quiet secondary drill navigation bar placed below the single primary CTA
+ * on AlertScreen so stressed users never have to hunt among competing actions.
  */
 export default function AlertActionGrid({
   isStudent,
+  phase = DRILL_PHASES.DCH,
   stepPath,
   routePath,
   peerCheckInPath,
   sosPath,
   onNavigate,
 }) {
+  const isLightInk = phase !== DRILL_PHASES.DCH;
+  const secondaryBtnClass = isLightInk
+    ? 'border-white/30 bg-black/20 text-white hover:bg-black/30 focus-visible:outline-white'
+    : 'border-[#111827]/25 bg-white/85 text-[#111827] hover:bg-white focus-visible:outline-[#111827]';
+
   return (
-    <Card
-      as="section"
+    <section
       aria-label="Next drill steps"
-      title="Next Drill Steps"
-      subtitle="Confirm Safety & Assembly Check-In → Evacuation Route → Peer Check-In → SOS"
+      className="mx-auto w-full max-w-xl space-y-2.5"
     >
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <Button
-          variant="primary"
-          fullWidth
-          onClick={() => onNavigate(stepPath)}
-        >
-          Confirm Safety &amp; Assembly Check-In
-        </Button>
-
-        <Button
-          variant="secondary"
-          fullWidth
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <button
+          type="button"
           onClick={() => onNavigate(routePath)}
+          className={`inline-flex min-h-12 min-w-12 w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 ${secondaryBtnClass}`}
         >
-          View Evacuation Route
-        </Button>
+          <HudyatIcon name="pin" className="h-4 w-4 shrink-0" />
+          <span>Evacuation Route</span>
+        </button>
 
-        <Button
-          variant="secondary"
-          fullWidth
+        <button
+          type="button"
           onClick={() => onNavigate(peerCheckInPath)}
+          className={`inline-flex min-h-12 min-w-12 w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 ${secondaryBtnClass}`}
         >
-          {isStudent ? 'Check In a Classmate' : 'Assisted Check-In'}
-        </Button>
+          <HudyatIcon name="users" className="h-4 w-4 shrink-0" />
+          <span>{isStudent ? 'Classmate Check-In' : 'Assisted Check-In'}</span>
+        </button>
 
-        <Button
-          variant={isStudent ? 'danger' : 'secondary'}
-          fullWidth
+        <button
+          type="button"
           onClick={() => onNavigate(sosPath)}
+          className={`inline-flex min-h-12 min-w-12 w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-extrabold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 ${
+            isStudent
+              ? 'border-[#7F1D1D] bg-[#B91C1C] text-white hover:bg-[#991B1B] focus-visible:outline-white shadow-sm'
+              : secondaryBtnClass
+          }`}
         >
-          {isStudent ? 'Send SOS' : 'Headcount Board'}
-        </Button>
+          <HudyatIcon
+            name={isStudent ? 'sos-bell' : 'users'}
+            className="h-4 w-4 shrink-0"
+          />
+          <span>{isStudent ? 'Emergency SOS' : 'Headcount Board'}</span>
+        </button>
       </div>
-    </Card>
+
+      {!isStudent && (
+        <button
+          type="button"
+          onClick={() => onNavigate(stepPath)}
+          className={`inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition-colors cursor-pointer ${secondaryBtnClass}`}
+        >
+          <HudyatIcon name="check-circle" className="h-4 w-4 shrink-0" />
+          <span>Confirm Safety &amp; Assembly Check-In</span>
+        </button>
+      )}
+    </section>
   );
 }

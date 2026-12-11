@@ -15,12 +15,10 @@ export default function StepDrillBanner({ drill, expectedCampusId, phase }) {
     <Card padding="compact">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
-            Active Drill • Campus: {expectedCampusId}
+          <p className="text-xs font-semibold text-[#475569]">
+            Active Drill · Campus: {expectedCampusId}
           </p>
-          <p className="text-base font-extrabold text-slate-950">
-            {drill.title}
-          </p>
+          <p className="text-base font-bold text-[#0F172A]">{drill.title}</p>
         </div>
         <StatusBadge status={phase || 'idle'} pulse={isLive}>
           Phase: {phase?.toUpperCase()}

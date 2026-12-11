@@ -13,7 +13,7 @@ export default function MobileBottomNav({ role }) {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-sm shadow-[0_-2px_12px_rgba(15,23,42,0.08)] pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E2E8F0] bg-white/98 backdrop-blur-sm shadow-[0_-2px_12px_rgba(11,37,69,0.08)] pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
     >
       <div
         className="mx-auto grid min-h-16 max-w-xl"
@@ -27,20 +27,20 @@ export default function MobileBottomNav({ role }) {
 
           const stateClasses = active
             ? isDanger
-              ? 'text-red-700 font-extrabold'
-              : 'text-[#0F172A] font-extrabold'
+              ? 'text-[#B91C1C] font-bold'
+              : 'text-[#0B2545] font-bold'
             : isDanger
-              ? 'text-red-700 hover:bg-red-50 font-semibold'
-              : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950 font-semibold';
+              ? 'text-[#B91C1C] hover:bg-[#FEF2F2] font-semibold'
+              : 'text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0B2545] font-semibold';
 
-          const barColor = isDanger ? 'bg-red-600' : 'bg-[#0F172A]';
+          const barColor = isDanger ? 'bg-[#B91C1C]' : 'bg-[#0E7490]';
 
           return (
             <Link
               key={item.id}
               to={item.to}
               aria-current={active ? 'page' : undefined}
-              className={`relative flex min-h-16 min-w-12 flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] leading-tight transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-800 ${stateClasses}`}
+              className={`relative flex min-h-16 min-w-12 flex-col items-center justify-center gap-1 px-1 py-2 text-xs leading-tight transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0E7490] ${stateClasses}`}
             >
               {active && (
                 <span

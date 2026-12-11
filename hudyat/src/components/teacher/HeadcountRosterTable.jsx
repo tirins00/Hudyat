@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { ROSTER_STATUSES } from '../../services/HeadcountService.js';
 import { DEFAULT_PAGE_SIZE, paginateItems } from '../../utils/pagination.js';
+import Button from '../ui/Button.jsx';
 import Card from '../ui/Card.jsx';
+import HudyatIcon from '../ui/HudyatIcon.jsx';
 import PaginationBar from '../ui/PaginationBar.jsx';
 import StatusBadge from '../ui/StatusBadge.jsx';
 
@@ -16,13 +18,16 @@ const ROSTER_BADGE_STATUS = Object.freeze({
 
 /**
  * Paginated, searchable Student Roster table for Teacher HeadcountBoard showing
- * each student's displayName, studentNo, section/group, and live/standby status.
+ * each student's displayName, studentNo, section/group, live/standby status,
+ * and optional one-tap "Mark Present" action during active drills.
  */
 export default function HeadcountRosterTable({
   rosterRows = [],
   groupCounts = [],
   selectedGroupKey = null,
   onSelectGroup,
+  onMarkPresent,
+  markingStudentUid = '',
   title = 'Student Roster',
   subtitle,
   emptyMessage = 'No expected students in the roster for this selection.',
@@ -73,6 +78,8 @@ export default function HeadcountRosterTable({
   }, [rosterRows, trimmedSearch]);
 
   const pagination = paginateItems(filteredRows, currentPageInput, pageSize);
+  const showQuickAction = typeof onMarkPresent === 'function';
+  const colSpanCount = showQuickAction ? 5 : 4;
 
   const defaultSubtitle =
     filteredRows.length === rosterRows.length
@@ -85,14 +92,14 @@ export default function HeadcountRosterTable({
       padding="none"
       className="overflow-hidden"
     >
-      <div className="flex flex-col gap-3 px-4 py-3.5 bg-slate-50 border-b border-slate-200">
+      <div className="flex flex-col gap-3 px-4 py-4 bg-[#F8FAFC] border-b border-[#E2E8F0]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-extrabold text-slate-950">
+            <h2 className="text-base font-bold text-[#0F172A]">
               {title}
               {activeGroup ? ` — ${activeGroup.displayLabel}` : ''}
             </h2>
-            <p className="text-xs font-semibold text-slate-700">
+            <p className="text-xs font-medium text-[#475569] tabular-nums hudyat-tabular">
               {subtitle ?? defaultSubtitle}
             </p>
           </div>
@@ -108,7 +115,7 @@ export default function HeadcountRosterTable({
               onChange={(e) => handleSearchChange(e.target.value)}
               placeholder="Search student name or number…"
               aria-label="Search student roster"
-              className="w-full min-h-12 px-3.5 rounded-xl border border-slate-300 bg-white text-slate-950 text-sm font-semibold focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+              className="hudyat-input"
             />
           </div>
         </div>
@@ -123,10 +130,10 @@ export default function HeadcountRosterTable({
               type="button"
               onClick={() => handleSelectGroup(null)}
               aria-pressed={selectedGroupKey === null}
-              className={`min-h-12 px-3.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
+              className={`min-h-12 px-4 rounded-full border text-xs font-bold transition cursor-pointer tabular-nums hudyat-tabular ${
                 selectedGroupKey === null
-                  ? 'border-slate-950 bg-slate-950 text-white'
-                  : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-100'
+                  ? 'border-[#0B2545] bg-[#0B2545] text-white'
+                  : 'border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F1F5F9]'
               }`}
             >
               All ({groupCounts.reduce((sum, g) => sum + g.expected, 0)})
@@ -139,10 +146,10 @@ export default function HeadcountRosterTable({
                   type="button"
                   onClick={() => handleSelectGroup(selected ? null : group.key)}
                   aria-pressed={selected}
-                  className={`min-h-12 px-3.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
+                  className={`min-h-12 px-4 rounded-full border text-xs font-bold transition cursor-pointer tabular-nums hudyat-tabular ${
                     selected
-                      ? 'border-slate-950 bg-slate-950 text-white'
-                      : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-100'
+                      ? 'border-[#0B2545] bg-[#0B2545] text-white'
+                      : 'border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F1F5F9]'
                   }`}
                 >
                   {group.group} ({group.expected})
@@ -156,39 +163,32 @@ export default function HeadcountRosterTable({
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="bg-slate-50/60 border-b border-slate-200 text-slate-700">
-              <th
-                scope="col"
-                className="py-3 px-4 text-xs font-extrabold uppercase tracking-wider"
-              >
+            <tr className="bg-[#F8FAFC]/60 border-b border-[#E2E8F0] text-[#475569]">
+              <th scope="col" className="py-3 px-4 text-xs font-bold">
                 Student
               </th>
-              <th
-                scope="col"
-                className="py-3 px-4 text-xs font-extrabold uppercase tracking-wider"
-              >
+              <th scope="col" className="py-3 px-4 text-xs font-bold">
                 Student No.
               </th>
-              <th
-                scope="col"
-                className="py-3 px-4 text-xs font-extrabold uppercase tracking-wider"
-              >
+              <th scope="col" className="py-3 px-4 text-xs font-bold">
                 Section / Group
               </th>
-              <th
-                scope="col"
-                className="py-3 px-4 text-xs font-extrabold uppercase tracking-wider"
-              >
+              <th scope="col" className="py-3 px-4 text-xs font-bold">
                 Status
               </th>
+              {showQuickAction && (
+                <th scope="col" className="py-3 px-4 text-xs font-bold text-right">
+                  Quick Check-In
+                </th>
+              )}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-200 text-slate-900">
+          <tbody className="divide-y divide-[#E2E8F0] text-[#0F172A]">
             {pagination.items.length === 0 ? (
               <tr>
                 <td
-                  colSpan={4}
-                  className="py-6 px-4 text-center text-sm font-medium text-slate-700"
+                  colSpan={colSpanCount}
+                  className="py-6 px-4 text-center text-sm font-medium text-[#475569]"
                 >
                   {trimmedSearch
                     ? 'No students match your search.'
@@ -196,47 +196,84 @@ export default function HeadcountRosterTable({
                 </td>
               </tr>
             ) : (
-              pagination.items.map((row) => (
-                <tr
-                  key={row.rowKey || row.studentUid}
-                  className={
-                    row.status === ROSTER_STATUSES.SOS ||
-                    row.status === ROSTER_STATUSES.MISSING
-                      ? 'bg-red-50/30 hover:bg-red-50/50'
-                      : 'hover:bg-slate-50/70'
-                  }
-                >
-                  <td className="py-3.5 px-4 text-sm font-bold text-slate-950">
-                    <div>{row.displayName}</div>
-                    {row.status === ROSTER_STATUSES.SOS && row.sosMessage && (
-                      <div className="text-xs font-semibold text-red-800 mt-0.5">
-                        SOS: {row.sosMessage}
-                      </div>
-                    )}
-                  </td>
-                  <td className="py-3.5 px-4 text-sm font-mono font-semibold text-slate-800">
-                    {row.studentNo || '—'}
-                  </td>
-                  <td className="py-3.5 px-4 text-sm font-semibold text-slate-800">
-                    {row.displayLabel}
-                  </td>
-                  <td className="py-3.5 px-4 text-sm">
-                    <div className="inline-flex flex-wrap items-center gap-2">
-                      <StatusBadge
-                        status={ROSTER_BADGE_STATUS[row.status] || 'idle'}
-                        pulse={row.status === ROSTER_STATUSES.SOS}
-                      >
-                        {row.status}
-                      </StatusBadge>
-                      {row.late && (
-                        <span className="text-xs font-bold text-amber-900">
-                          Late
-                        </span>
+              pagination.items.map((row) => {
+                const canQuickMark =
+                  showQuickAction &&
+                  (row.status === ROSTER_STATUSES.UNACCOUNTED ||
+                    row.status === ROSTER_STATUSES.MISSING ||
+                    row.status === ROSTER_STATUSES.PENDING);
+                const isBusy = markingStudentUid === row.studentUid;
+
+                return (
+                  <tr
+                    key={row.rowKey || row.studentUid}
+                    className={
+                      row.status === ROSTER_STATUSES.SOS ||
+                      row.status === ROSTER_STATUSES.MISSING
+                        ? 'bg-[#FEF2F2]/50 hover:bg-[#FEF2F2]/80'
+                        : 'hover:bg-[#F8FAFC]'
+                    }
+                  >
+                    <td className="py-3.5 px-4 text-base sm:text-sm font-bold text-[#0F172A]">
+                      <div>{row.displayName}</div>
+                      {row.status === ROSTER_STATUSES.SOS && row.sosMessage && (
+                        <div className="text-xs font-semibold text-[#B91C1C] mt-0.5">
+                          SOS: {row.sosMessage}
+                        </div>
                       )}
-                    </div>
-                  </td>
-                </tr>
-              ))
+                    </td>
+                    <td className="py-3.5 px-4 text-sm font-mono font-medium text-[#475569] tabular-nums">
+                      {row.studentNo || '—'}
+                    </td>
+                    <td className="py-3.5 px-4 text-sm font-semibold text-[#334155]">
+                      {row.displayLabel}
+                    </td>
+                    <td className="py-3.5 px-4 text-sm">
+                      <div className="inline-flex flex-wrap items-center gap-2">
+                        <StatusBadge
+                          status={ROSTER_BADGE_STATUS[row.status] || 'idle'}
+                          pulse={row.status === ROSTER_STATUSES.SOS}
+                        >
+                          {row.status}
+                        </StatusBadge>
+                        {row.late && (
+                          <span className="rounded-full bg-[#F59E0B]/20 px-2.5 py-0.5 text-xs font-bold text-[#92400E]">
+                            Late
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    {showQuickAction && (
+                      <td className="py-2.5 px-4 text-right">
+                        {canQuickMark ? (
+                          <Button
+                            variant="success"
+                            size="sm"
+                            disabled={isBusy}
+                            onClick={() => void onMarkPresent(row)}
+                          >
+                            <HudyatIcon
+                              name="check-circle"
+                              className="h-4 w-4 shrink-0"
+                            />
+                            <span>
+                              {isBusy ? 'Marking…' : 'Mark Present'}
+                            </span>
+                          </Button>
+                        ) : row.status === ROSTER_STATUSES.ACCOUNTED ? (
+                          <span className="text-xs font-semibold text-[#15803D]">
+                            Accounted
+                          </span>
+                        ) : (
+                          <span className="text-xs font-medium text-[#475569]">
+                            —
+                          </span>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>

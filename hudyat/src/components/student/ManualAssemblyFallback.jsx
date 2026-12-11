@@ -1,4 +1,5 @@
 import Button from '../ui/Button.jsx';
+import HudyatIcon from '../ui/HudyatIcon.jsx';
 
 /**
  * Collapsible manual assembly code entry & peer/teacher assisted check-in fallback
@@ -16,34 +17,34 @@ export default function ManualAssemblyFallback({
   assistedCheckInPath,
 }) {
   return (
-    <div className="rounded-xl border border-slate-300 bg-slate-50 p-4 space-y-3">
+    <div className="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-4 space-y-3">
       <Button
         variant="ghost"
         fullWidth
         aria-expanded={open}
         onClick={onToggle}
-        className="justify-between px-3 text-left text-slate-950"
+        className="justify-between px-3 text-left text-[#0B2545]"
       >
-        <span>Camera not working? Use manual fallback</span>
-        <span aria-hidden="true" className="text-xs font-extrabold uppercase">
+        <span>Camera not working? Enter zone code manually</span>
+        <span aria-hidden="true" className="text-xs font-bold text-[#0E7490]">
           {open ? 'Hide ▲' : 'Show ▼'}
         </span>
       </Button>
 
       {open && (
-        <div className="space-y-4 border-t border-slate-200 pt-4">
+        <div className="space-y-4 border-t border-[#E2E8F0] pt-4">
           <div className="space-y-2.5">
-            <p className="text-sm font-extrabold text-slate-950">
+            <p className="text-sm font-bold text-[#0F172A]">
               Option A: Enter Printed Assembly Code
             </p>
-            <p className="text-xs font-medium text-slate-700">
+            <p className="text-sm sm:text-xs font-normal text-[#475569]">
               Type the official assembly code posted on the muster point sign (for
               example:{' '}
-              <code className="rounded bg-white px-1.5 py-0.5 font-mono font-bold text-slate-950 border border-slate-200">
+              <code className="rounded bg-white px-1.5 py-0.5 font-mono font-bold text-[#0B2545] border border-[#CBD5E1]">
                 {hintCode}
               </code>{' '}
               or{' '}
-              <code className="rounded bg-white px-1.5 py-0.5 font-mono font-bold text-slate-950 border border-slate-200">
+              <code className="rounded bg-white px-1.5 py-0.5 font-mono font-bold text-[#0B2545] border border-[#CBD5E1]">
                 HUDYAT|{expectedCampusId}|assembly|{hintCode}
               </code>
               ).
@@ -55,29 +56,30 @@ export default function ManualAssemblyFallback({
                 onChange={(e) => onManualCodeChange(e.target.value)}
                 placeholder={`e.g., ${hintCode}`}
                 aria-label="Printed assembly area code"
-                className="min-h-12 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-mono font-semibold text-slate-950 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+                className="hudyat-input flex-1 font-mono font-semibold"
               />
               <Button
-                variant="secondary"
+                variant="accent"
                 onClick={onVerifyManualCode}
                 disabled={submitting}
               >
-                Verify Printed Code
+                <HudyatIcon name="check-circle" className="h-4 w-4 shrink-0" />
+                <span>Verify Printed Code</span>
               </Button>
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
-            <p className="text-sm font-extrabold text-slate-950">
+          <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 space-y-2.5">
+            <p className="text-sm font-bold text-[#0F172A]">
               Option B: Peer / Teacher Check-In
             </p>
-            <p className="text-xs font-medium text-slate-700">
-              If your phone or camera is completely unusable, ask a classmate or
-              teacher at the assembly area to mark you present via Assisted
-              Check-In.
+            <p className="text-sm sm:text-xs font-normal text-[#475569]">
+              If your phone or camera is unusable, ask a classmate or teacher at
+              the assembly area to mark you present via Assisted Check-In.
             </p>
             <Button to={assistedCheckInPath} variant="secondary">
-              Check In a Classmate / Assisted Check-In
+              <HudyatIcon name="users" className="h-4 w-4 shrink-0" />
+              <span>Check In a Classmate / Assisted Check-In</span>
             </Button>
           </div>
         </div>

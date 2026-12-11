@@ -10,8 +10,8 @@ export default function LoadingCard({
 }) {
   if (fullScreen) {
     return (
-      <main className="min-h-screen bg-slate-100 flex items-center justify-center p-6">
-        <p className="text-base font-medium text-slate-800" role="status">
+      <main className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
+        <p className="text-base font-semibold text-[#0B2545]" role="status">
           {message}
         </p>
       </main>
@@ -20,7 +20,7 @@ export default function LoadingCard({
 
   return (
     <Card role="status" className={`text-center py-8 ${className}`.trim()}>
-      <p className="text-base font-bold text-slate-800">{message}</p>
+      <p className="text-base font-semibold text-[#0F172A]">{message}</p>
     </Card>
   );
 }

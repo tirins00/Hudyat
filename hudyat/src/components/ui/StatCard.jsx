@@ -1,32 +1,37 @@
 const STAT_TONES = Object.freeze({
   default: {
-    container: 'border-slate-200/90 bg-white',
-    label: 'text-slate-700',
-    value: 'text-slate-950',
-    helper: 'text-slate-600',
+    container: 'border-[#CBD5E1] bg-white',
+    notch: 'bg-[#0B2545]',
+    label: 'text-[#475569]',
+    value: 'text-[#0B2545]',
+    helper: 'text-[#475569]',
   },
   success: {
-    container: 'border-emerald-300 bg-emerald-50/90',
-    label: 'text-emerald-900',
-    value: 'text-emerald-950',
-    helper: 'text-emerald-900',
+    container: 'border-[#15803D]/40 bg-white',
+    notch: 'bg-[#15803D]',
+    label: 'text-[#15803D]',
+    value: 'text-[#15803D]',
+    helper: 'text-[#166534]',
   },
   warning: {
-    container: 'border-amber-300 bg-amber-50/90',
-    label: 'text-amber-900',
-    value: 'text-amber-950',
-    helper: 'text-amber-900',
+    container: 'border-[#D97706]/55 bg-[#FFFBEB]/60',
+    notch: 'bg-[#F59E0B]',
+    label: 'text-[#92400E]',
+    value: 'text-[#111827]',
+    helper: 'text-[#92400E]',
   },
   danger: {
-    container: 'border-red-300 bg-red-50/90',
-    label: 'text-red-900',
-    value: 'text-red-950',
-    helper: 'text-red-900',
+    container: 'border-[#B91C1C]/55 bg-[#FEF2F2]',
+    notch: 'bg-[#B91C1C]',
+    label: 'text-[#B91C1C]',
+    value: 'text-[#B91C1C]',
+    helper: 'text-[#7F1D1D]',
   },
 });
 
 /**
- * Standardized KPI / metric card primitive wrapping `.hudyat-stat-card`.
+ * Transit/signage-inspired KPI counter module with left semantic notch
+ * and oversized Plus Jakarta Sans tabular-nums figures.
  */
 export default function StatCard({
   label,
@@ -39,20 +44,22 @@ export default function StatCard({
 
   return (
     <div
-      className={`hudyat-stat-card min-h-[92px] ${styles.container} ${className}`.trim()}
+      className={`hudyat-stat-card relative overflow-hidden min-h-[104px] pl-5 ${styles.container} ${className}`.trim()}
     >
       <span
-        className={`text-xs font-extrabold uppercase tracking-wider ${styles.label}`}
-      >
+        aria-hidden="true"
+        className={`absolute inset-y-0 left-0 w-1.5 ${styles.notch}`}
+      />
+      <span className={`text-xs font-bold tracking-wide ${styles.label}`}>
         {label}
       </span>
       <span
-        className={`mt-1 text-2xl sm:text-3xl font-extrabold tabular-nums ${styles.value}`}
+        className={`hudyat-display mt-2 text-3xl sm:text-[34px] font-extrabold tabular-nums hudyat-tabular leading-none tracking-tight ${styles.value}`}
       >
         {value}
       </span>
       {helper && (
-        <span className={`mt-1 text-xs font-semibold ${styles.helper}`}>
+        <span className={`mt-2 text-xs font-medium leading-snug ${styles.helper}`}>
           {helper}
         </span>
       )}

@@ -2,28 +2,27 @@ import { Link } from 'react-router-dom';
 
 const TONE_STYLES = Object.freeze({
   default: {
-    card: 'border-slate-200/90 bg-white hover:border-slate-400 hover:bg-slate-50/70 text-slate-950',
-    icon: 'bg-slate-100 text-slate-900',
-    description: 'text-slate-700',
-    arrow: 'text-slate-600 group-hover:translate-x-0.5',
+    card: 'border-[#E2E8F0] bg-white hover:border-[#0E7490] text-[#0F172A]',
+    icon: 'bg-[#F1F5F9] text-[#0B2545]',
+    description: 'text-[#475569]',
+    arrow: 'text-[#0E7490]',
   },
   primary: {
-    card: 'border-slate-900 bg-[#0F172A] hover:bg-[#1E293B] text-white',
-    icon: 'bg-slate-800 text-white',
+    card: 'border-[#0B2545] bg-[#0B2545] hover:bg-[#133663] text-white',
+    icon: 'bg-white/15 text-white',
     description: 'text-slate-200',
-    arrow: 'text-slate-200 group-hover:translate-x-0.5',
+    arrow: 'text-white',
   },
   danger: {
-    card: 'border-red-300 bg-red-50 hover:border-red-500 hover:bg-red-100/80 text-red-950',
-    icon: 'bg-red-600 text-white',
-    description: 'text-red-900',
-    arrow: 'text-red-800 group-hover:translate-x-0.5',
+    card: 'border-[#B91C1C]/40 bg-[#FEF2F2] hover:border-[#B91C1C] text-[#7F1D1D]',
+    icon: 'bg-[#B91C1C] text-white',
+    description: 'text-[#991B1B]',
+    arrow: 'text-[#B91C1C]',
   },
 });
 
 /**
  * High-contrast clickable action tile for role dashboards and quick-action grids.
- * Supports React Router `<Link>` (`to`) or interactive `<button>` (`onClick`).
  */
 export default function ActionCard({
   to,
@@ -37,7 +36,7 @@ export default function ActionCard({
 }) {
   const styles = TONE_STYLES[tone] || TONE_STYLES.default;
   const baseClasses = [
-    'group flex min-h-24 w-full items-start justify-between gap-4 rounded-2xl border p-5 text-left shadow-sm transition-all duration-150 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800 cursor-pointer',
+    'group flex min-h-24 w-full items-start justify-between gap-4 rounded-xl border p-5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E7490] cursor-pointer',
     styles.card,
     className,
   ]
@@ -57,34 +56,22 @@ export default function ActionCard({
         )}
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-base font-extrabold leading-snug">
-              {title}
-            </span>
+            <span className="text-base font-bold leading-snug">{title}</span>
             {badge}
           </div>
           {description && (
-            <p className={`mt-1 text-sm font-medium leading-relaxed ${styles.description}`}>
+            <p
+              className={`mt-1 text-base sm:text-sm font-normal leading-relaxed ${styles.description}`}
+            >
               {description}
             </p>
           )}
         </div>
       </div>
 
-      <span
-        aria-hidden="true"
-        className={`mt-1 shrink-0 transition-transform duration-150 ${styles.arrow}`}
-      >
-        <svg
-          className="h-5 w-5"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M5 12h14" />
-          <path d="m12 5 7 7-7 7" />
+      <span aria-hidden="true" className={`mt-1 shrink-0 ${styles.arrow}`}>
+        <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M8.6 7.4 10 6l6 6-6 6-1.4-1.4L13.2 12 8.6 7.4Z" />
         </svg>
       </span>
     </>
