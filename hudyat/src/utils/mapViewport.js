@@ -179,6 +179,123 @@ export function panViewportByScreenDelta(
 }
 
 /**
+ * Computes the Euclidean screen distance (in CSS pixels) between two pointers.
+ */
+export function getPointerDistance(p1, p2) {
+  const x1 = Number(p1?.clientX ?? p1?.x) || 0;
+  const y1 = Number(p1?.clientY ?? p1?.y) || 0;
+  const x2 = Number(p2?.clientX ?? p2?.x) || 0;
+  const y2 = Number(p2?.clientY ?? p2?.y) || 0;
+  return Math.hypot(x2 - x1, y2 - y1);
+}
+
+/**
+ * Computes the midpoint `{ clientX, clientY }` between two pointers.
+ */
+export function getPointerMidpoint(p1, p2) {
+  const x1 = Number(p1?.clientX ?? p1?.x) || 0;
+  const y1 = Number(p1?.clientY ?? p1?.y) || 0;
+  const x2 = Number(p2?.clientX ?? p2?.x) || 0;
+  const y2 = Number(p2?.clientY ?? p2?.y) || 0;
+  return {
+    clientX: (x1 + x2) / 2,
+    clientY: (y1 + y2) / 2,
+  };
+}
+
+/**
+ * Computes the next viewport `{ zoom, panX, panY }` for a two-pointer pinch
+ * gesture moving from `(prevP1, prevP2)` to `(nextP1, nextP2)`.
+ *
+ * Scales `zoom` proportionally to `nextDist / prevDist` (clamped to
+ * `[MIN_ZOOM, MAX_ZOOM]`), anchors the zoom at the pinch midpoint, and applies
+ * any midpoint translation (pan while pinching) smoothly without jumping.
+ */
+export function pinchZoomViewport(
+  viewport = DEFAULT_VIEWPORT,
+  prevP1,
+  prevP2,
+  nextP1,
+  nextP2,
+  rect,
+  bounds,
+) {
+  const currentZoom = clampZoom(viewport?.zoom ?? DEFAULT_ZOOM);
+  const currentPanX = Number.isFinite(Number(viewport?.panX))
+    ? Number(viewport.panX)
+    : 0;
+  const currentPanY = Number.isFinite(Number(viewport?.panY))
+    ? Number(viewport.panY)
+    : 0;
+
+  const prevBox = computeViewBox(bounds, {
+    zoom: currentZoom,
+    panX: currentPanX,
+    panY: currentPanY,
+  });
+  const prevMetrics = getSvgMeetMetrics(rect, prevBox);
+  if (!prevMetrics) {
+    return {
+      zoom: currentZoom,
+      panX: currentPanX,
+      panY: currentPanY,
+    };
+  }
+
+  const prevDist = getPointerDistance(prevP1, prevP2);
+  const nextDist = getPointerDistance(nextP1, nextP2);
+  const prevMid = getPointerMidpoint(prevP1, prevP2);
+  const nextMid = getPointerMidpoint(nextP1, nextP2);
+
+  const scaleRatio = prevDist > 0 && nextDist > 0 ? nextDist / prevDist : 1;
+  const nextZoom = clampZoom(currentZoom * scaleRatio);
+
+  const anchorWorld = clientPointToSvgPoint(
+    prevMid.clientX,
+    prevMid.clientY,
+    rect,
+    prevBox,
+  );
+
+  const baseMinX = Number(bounds?.minX) || 0;
+  const baseMinY = Number(bounds?.minY) || 0;
+  const baseWidth = Math.max(1, Number(bounds?.width) || 400);
+  const baseHeight = Math.max(1, Number(bounds?.height) || 480);
+
+  const nextViewWidth = baseWidth / nextZoom;
+  const nextViewHeight = baseHeight / nextZoom;
+  const nextMetrics = getSvgMeetMetrics(rect, {
+    minX: 0,
+    minY: 0,
+    width: nextViewWidth,
+    height: nextViewHeight,
+  });
+
+  if (!nextMetrics) {
+    return {
+      zoom: nextZoom,
+      panX: currentPanX,
+      panY: currentPanY,
+    };
+  }
+
+  const desiredMinX =
+    anchorWorld.x -
+    (nextMid.clientX - nextMetrics.left - nextMetrics.offsetX) /
+      nextMetrics.scale;
+  const desiredMinY =
+    anchorWorld.y -
+    (nextMid.clientY - nextMetrics.top - nextMetrics.offsetY) /
+      nextMetrics.scale;
+
+  return {
+    zoom: nextZoom,
+    panX: desiredMinX - (baseMinX + (baseWidth - nextViewWidth) / 2),
+    panY: desiredMinY - (baseMinY + (baseHeight - nextViewHeight) / 2),
+  };
+}
+
+/**
  * Returns `true` when pointer movement meets or exceeds the drag threshold
  * (default `4px`), distinguishing a drag from a normal click.
  */

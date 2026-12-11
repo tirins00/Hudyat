@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import CampusMapSvg from '../src/components/CampusMapSvg.jsx';
+import CampusMapSvg, { MapZoomControls } from '../src/components/CampusMapSvg.jsx';
 import CampusGraphPreviewCard from '../src/components/admin/CampusGraphPreviewCard.jsx';
 import RouteMapCard from '../src/components/student/RouteMapCard.jsx';
 import { NODE_TYPES } from '../src/types/models.js';
@@ -10,6 +10,7 @@ import {
   DRAG_THRESHOLD_PX,
   MAX_ZOOM,
   MIN_ZOOM,
+  ZOOM_STEP,
   clampNodePosition,
   clampZoom,
   clientPointToSvgPoint,
@@ -17,7 +18,10 @@ import {
   createNodeDragSession,
   exceedsDragThreshold,
   finishNodeDragSession,
+  getPointerDistance,
+  getPointerMidpoint,
   panViewportByScreenDelta,
+  pinchZoomViewport,
   resetViewport,
   updateNodeDragSession,
   zoomViewport,
@@ -155,6 +159,143 @@ describe('SVG Map Viewport & Coordinate Utilities', () => {
     expect(rightEdgePt.x).toBeCloseTo(400, 5);
     expect(rightEdgePt.y).toBeCloseTo(500, 5);
   });
+
+  it('computes pointer distance, midpoint, and pinchZoomViewport (zoom in, zoom out, clamp bounds, midpoint anchoring & pan)', () => {
+    // Distance & midpoint helpers
+    const pA = { clientX: 10, clientY: 20 };
+    const pB = { clientX: 13, clientY: 24 };
+    expect(getPointerDistance(pA, pB)).toBeCloseTo(5, 6);
+    expect(getPointerMidpoint(pA, pB)).toEqual({
+      clientX: 11.5,
+      clientY: 22,
+    });
+    expect(getPointerDistance(pA, pA)).toBe(0);
+
+    const rect = { left: 50, top: 40, width: 400, height: 500 };
+
+    // 1. Pinch zoom in (distance doubles: 100 -> 200) anchored at off-center midpoint (150, 190)
+    const prevP1 = { clientX: 100, clientY: 190 };
+    const prevP2 = { clientX: 200, clientY: 190 };
+    const nextP1 = { clientX: 50, clientY: 190 };
+    const nextP2 = { clientX: 250, clientY: 190 };
+    const prevMid = getPointerMidpoint(prevP1, prevP2);
+    const nextMid = getPointerMidpoint(nextP1, nextP2);
+
+    const beforeBox = computeViewBox(BASE_BOUNDS, DEFAULT_VIEWPORT);
+    const anchorBefore = clientPointToSvgPoint(
+      prevMid.clientX,
+      prevMid.clientY,
+      rect,
+      beforeBox,
+    );
+
+    const zoomedIn = pinchZoomViewport(
+      DEFAULT_VIEWPORT,
+      prevP1,
+      prevP2,
+      nextP1,
+      nextP2,
+      rect,
+      BASE_BOUNDS,
+    );
+    expect(zoomedIn.zoom).toBe(2);
+
+    const afterZoomInBox = computeViewBox(BASE_BOUNDS, zoomedIn);
+    const anchorAfterZoomIn = clientPointToSvgPoint(
+      nextMid.clientX,
+      nextMid.clientY,
+      rect,
+      afterZoomInBox,
+    );
+    expect(anchorAfterZoomIn.x).toBeCloseTo(anchorBefore.x, 5);
+    expect(anchorAfterZoomIn.y).toBeCloseTo(anchorBefore.y, 5);
+
+    // 2. Pinch zoom out (distance halves: 200 -> 100) returns cleanly to 1.0x and original pan
+    const zoomedOut = pinchZoomViewport(
+      zoomedIn,
+      nextP1,
+      nextP2,
+      prevP1,
+      prevP2,
+      rect,
+      BASE_BOUNDS,
+    );
+    expect(zoomedOut.zoom).toBe(1);
+    expect(zoomedOut.panX).toBeCloseTo(0, 5);
+    expect(zoomedOut.panY).toBeCloseTo(0, 5);
+
+    // 3. Simultaneous pinch zoom + midpoint translation (two-finger pan while pinching)
+    const panPinchNextP1 = { clientX: 90, clientY: 230 };
+    const panPinchNextP2 = { clientX: 290, clientY: 230 };
+    const panPinchMid = getPointerMidpoint(panPinchNextP1, panPinchNextP2);
+    const pinchedAndPanned = pinchZoomViewport(
+      DEFAULT_VIEWPORT,
+      prevP1,
+      prevP2,
+      panPinchNextP1,
+      panPinchNextP2,
+      rect,
+      BASE_BOUNDS,
+    );
+    expect(pinchedAndPanned.zoom).toBe(2);
+    const afterPanPinchBox = computeViewBox(BASE_BOUNDS, pinchedAndPanned);
+    const anchorAfterPanPinch = clientPointToSvgPoint(
+      panPinchMid.clientX,
+      panPinchMid.clientY,
+      rect,
+      afterPanPinchBox,
+    );
+    expect(anchorAfterPanPinch.x).toBeCloseTo(anchorBefore.x, 5);
+    expect(anchorAfterPanPinch.y).toBeCloseTo(anchorBefore.y, 5);
+
+    // 4. Clamp bounds: upper bound (3.0) and lower bound (0.5), still anchored cleanly
+    const clampedMax = pinchZoomViewport(
+      { zoom: 2.0, panX: 0, panY: 0 },
+      { clientX: 150, clientY: 200 },
+      { clientX: 250, clientY: 200 },
+      { clientX: 0, clientY: 200 },
+      { clientX: 400, clientY: 200 },
+      rect,
+      BASE_BOUNDS,
+    );
+    expect(clampedMax.zoom).toBe(MAX_ZOOM);
+
+    const clampedMin = pinchZoomViewport(
+      { zoom: 0.75, panX: 0, panY: 0 },
+      { clientX: 50, clientY: 200 },
+      { clientX: 350, clientY: 200 },
+      { clientX: 185, clientY: 200 },
+      { clientX: 215, clientY: 200 },
+      rect,
+      BASE_BOUNDS,
+    );
+    expect(clampedMin.zoom).toBe(MIN_ZOOM);
+
+    // 5. Degenerate inputs (zero rect or coincident pointers) remain finite and safe
+    const zeroRectResult = pinchZoomViewport(
+      DEFAULT_VIEWPORT,
+      prevP1,
+      prevP2,
+      nextP1,
+      nextP2,
+      { left: 0, top: 0, width: 0, height: 0 },
+      BASE_BOUNDS,
+    );
+    expect(zeroRectResult).toEqual(DEFAULT_VIEWPORT);
+
+    const zeroDistResult = pinchZoomViewport(
+      DEFAULT_VIEWPORT,
+      prevP1,
+      prevP1,
+      nextP1,
+      nextP2,
+      rect,
+      BASE_BOUNDS,
+    );
+    expect(zeroDistResult.zoom).toBe(1);
+    expect(Number.isFinite(zeroDistResult.panX)).toBe(true);
+    expect(Number.isFinite(zeroDistResult.panY)).toBe(true);
+  });
 });
 
 describe('Node Drag-and-Drop & Zoom/Pan Controls', () => {
@@ -264,10 +405,21 @@ describe('Node Drag-and-Drop & Zoom/Pan Controls', () => {
       }),
     );
 
-    expect(setupHtml).toContain('aria-label="Zoom out map"');
-    expect(setupHtml).toContain('aria-label="Zoom in map"');
-    expect(setupHtml).toContain('aria-label="Reset map zoom and pan"');
-    expect(setupHtml).toContain('100%');
+    expect(setupHtml).toContain('absolute top-3 right-3 z-10');
+    expect(setupHtml).toContain('aria-label="Zoom In"');
+    expect(setupHtml).toContain('title="Zoom In"');
+    expect(setupHtml).toContain('aria-label="Zoom Out"');
+    expect(setupHtml).toContain('title="Zoom Out"');
+    expect(setupHtml).toContain('aria-label="Reset View"');
+    expect(setupHtml).toContain('title="Reset View"');
+    expect(setupHtml).toContain('w-10 h-10');
+    expect(setupHtml).toContain('h-px bg-slate-200 mx-1');
+    expect(setupHtml).toContain('>+');
+    expect(setupHtml).toContain('>−');
+    expect(setupHtml).not.toContain('aria-label="Zoom in map"');
+    expect(setupHtml).not.toContain('100%');
+    expect(setupHtml).toContain('touch-none');
+    expect(setupHtml).toContain('touch-action:none');
     expect(setupHtml).toContain('data-node-id="NGE-301"');
     expect(setupHtml).toMatch(/data-node-id="NGE-301"[^>]*class="cursor-grab"/);
 
@@ -291,9 +443,12 @@ describe('Node Drag-and-Drop & Zoom/Pan Controls', () => {
       }),
     );
 
-    expect(routeHtml).toContain('aria-label="Zoom out map"');
-    expect(routeHtml).toContain('aria-label="Zoom in map"');
-    expect(routeHtml).toContain('aria-label="Reset map zoom and pan"');
+    expect(routeHtml).toContain('absolute top-3 right-3 z-10');
+    expect(routeHtml).toContain('aria-label="Zoom In"');
+    expect(routeHtml).toContain('aria-label="Zoom Out"');
+    expect(routeHtml).toContain('aria-label="Reset View"');
+    expect(routeHtml).toContain('touch-none');
+    expect(routeHtml).toContain('touch-action:none');
     expect(routeHtml).toMatch(
       /data-node-id="NGE-301"[^>]*class="cursor-pointer"/,
     );
@@ -301,14 +456,89 @@ describe('Node Drag-and-Drop & Zoom/Pan Controls', () => {
       /data-node-id="NGE-301"[^>]*class="cursor-grab"/,
     );
 
-    // Default CampusMapSvg (enableZoomPan=false, draggableNodes=false) omits zoom toolbar & grab cursors
+    // Default CampusMapSvg (enableZoomPan=false, draggableNodes=false) omits floating controls, touch-none & grab cursors
     const plainSvgHtml = renderToStaticMarkup(
       createElement(CampusMapSvg, {
         mapNodes: SAMPLE_NODES,
         mapEdges: SAMPLE_EDGES,
       }),
     );
-    expect(plainSvgHtml).not.toContain('aria-label="Zoom in map"');
+    expect(plainSvgHtml).not.toContain('aria-label="Zoom In"');
+    expect(plainSvgHtml).not.toContain('aria-label="Zoom Out"');
+    expect(plainSvgHtml).not.toContain('aria-label="Reset View"');
     expect(plainSvgHtml).not.toContain('cursor-grab');
+    expect(plainSvgHtml).not.toContain('touch-none');
+    expect(plainSvgHtml).not.toContain('touch-action:none');
+  });
+
+  it('floating + / − / Reset controls stop event propagation and cleanly zoom in, zoom out, and reset viewport', () => {
+    let viewport = { ...DEFAULT_VIEWPORT };
+
+    const handleZoomIn = vi.fn(() => {
+      viewport = zoomViewport(BASE_BOUNDS, viewport, viewport.zoom + ZOOM_STEP);
+    });
+    const handleZoomOut = vi.fn(() => {
+      viewport = zoomViewport(BASE_BOUNDS, viewport, viewport.zoom - ZOOM_STEP);
+    });
+    const handleReset = vi.fn(() => {
+      viewport = resetViewport();
+    });
+
+    const cluster = MapZoomControls({
+      canZoomIn: true,
+      canZoomOut: true,
+      canReset: true,
+      onZoomIn: handleZoomIn,
+      onZoomOut: handleZoomOut,
+      onReset: handleReset,
+    });
+
+    // Container stops pointerDown and click propagation
+    const containerPointerEvent = { stopPropagation: vi.fn() };
+    const containerClickEvent = { stopPropagation: vi.fn() };
+    cluster.props.onPointerDown(containerPointerEvent);
+    cluster.props.onClick(containerClickEvent);
+    expect(containerPointerEvent.stopPropagation).toHaveBeenCalledTimes(1);
+    expect(containerClickEvent.stopPropagation).toHaveBeenCalledTimes(1);
+
+    const buttons = cluster.props.children.filter(
+      (child) => child && child.type === 'button',
+    );
+    expect(buttons).toHaveLength(3);
+
+    const zoomInBtn = buttons.find((b) => b.props['aria-label'] === 'Zoom In');
+    const zoomOutBtn = buttons.find((b) => b.props['aria-label'] === 'Zoom Out');
+    const resetBtn = buttons.find((b) => b.props['aria-label'] === 'Reset View');
+    expect(zoomInBtn).toBeDefined();
+    expect(zoomOutBtn).toBeDefined();
+    expect(resetBtn).toBeDefined();
+
+    // Pointer down & click on Zoom In stops propagation and increments zoom by ZOOM_STEP
+    const zoomInPtr = { stopPropagation: vi.fn() };
+    const zoomInClick = { stopPropagation: vi.fn() };
+    zoomInBtn.props.onPointerDown(zoomInPtr);
+    zoomInBtn.props.onClick(zoomInClick);
+    expect(zoomInPtr.stopPropagation).toHaveBeenCalledTimes(1);
+    expect(zoomInClick.stopPropagation).toHaveBeenCalledTimes(1);
+    expect(handleZoomIn).toHaveBeenCalledTimes(1);
+    expect(viewport.zoom).toBe(1 + ZOOM_STEP);
+
+    // Click Zoom In again then Zoom Out once
+    zoomInBtn.props.onClick({ stopPropagation: vi.fn() });
+    expect(viewport.zoom).toBe(1 + ZOOM_STEP * 2);
+
+    const zoomOutClick = { stopPropagation: vi.fn() };
+    zoomOutBtn.props.onClick(zoomOutClick);
+    expect(zoomOutClick.stopPropagation).toHaveBeenCalledTimes(1);
+    expect(handleZoomOut).toHaveBeenCalledTimes(1);
+    expect(viewport.zoom).toBe(1 + ZOOM_STEP);
+
+    // Pan slightly and click Reset View -> returns to DEFAULT_VIEWPORT
+    viewport = { ...viewport, panX: 45, panY: -30 };
+    const resetClick = { stopPropagation: vi.fn() };
+    resetBtn.props.onClick(resetClick);
+    expect(resetClick.stopPropagation).toHaveBeenCalledTimes(1);
+    expect(handleReset).toHaveBeenCalledTimes(1);
+    expect(viewport).toEqual(DEFAULT_VIEWPORT);
   });
 });
