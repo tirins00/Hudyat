@@ -85,7 +85,7 @@ export default function QrCameraScanner({
 
   return (
     <div className="space-y-3">
-      <div className="relative rounded-xl border-2 border-[#0B2545]/20 bg-[#0B2545]/[0.04] p-5 flex flex-col items-center justify-center min-h-[248px]">
+      <div className="relative rounded-xl border-2 border-[#0B2545]/20 bg-[#0B2545]/[0.04] p-4 sm:p-5 flex flex-col items-center justify-center min-h-[176px] sm:min-h-[248px]">
         {/* Crisp viewfinder corner brackets */}
         <span
           aria-hidden="true"

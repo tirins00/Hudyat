@@ -80,78 +80,67 @@ function AppShell({
           sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-64'
         }`}
       >
-        {/* Mobile Sticky Top Header (< lg) — Official HUDYAT Navy Signage Bar */}
-        <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-2 border-b-2 border-[#0E7490] bg-[#0B2545] px-4 text-white shadow-sm lg:hidden print:hidden">
-          <div className="flex min-w-0 items-center gap-2.5">
+        {/* Mobile Sticky Top Header (< lg) — Clean, non-duplicated Navy Bar */}
+        <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-2 border-b-2 border-[#0E7490] bg-[#0B2545] px-3.5 text-white shadow-sm lg:hidden print:hidden">
+          <div className="flex min-w-0 items-center gap-2">
             <Link
               to={homePath}
-              className="inline-flex min-h-12 items-center gap-2.5 rounded-xl pr-1 text-base font-extrabold tracking-[0.14em] text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="inline-flex min-h-12 items-center gap-2 rounded-xl pr-1 text-sm font-extrabold tracking-[0.14em] text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#0B2545]">
-                <HudyatLogo className="h-6 w-6" />
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[#0B2545]">
+                <HudyatLogo className="h-5 w-5" />
               </span>
               <span className="hudyat-display">HUDYAT</span>
             </Link>
-
-            {title && (
-              <>
-                <span aria-hidden="true" className="text-white/35 font-semibold">
-                  /
-                </span>
-                <span className="truncate text-sm font-semibold text-slate-200">
-                  {title}
-                </span>
-              </>
-            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
             {user && (
-              <span className="hidden sm:inline-flex items-center rounded-full border border-white/20 bg-[#071931] px-3 py-0.5 text-xs font-bold tracking-wide text-white">
+              <span className="inline-flex items-center rounded-full border border-white/20 bg-[#071931] px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-white">
                 {roleBadge}
               </span>
             )}
           </div>
         </header>
 
-        {/* Active Drill Persistent Broadcast Strip */}
+        {/* Active Drill Persistent Broadcast Strip — Compact on mobile */}
         {activeDrillBanner && (
           <div
             role="status"
             aria-live="assertive"
-            className={`sticky top-16 lg:top-0 z-30 border-b-2 shadow-sm print:hidden ${
+            className={`sticky top-14 lg:top-0 z-30 border-b-2 shadow-sm print:hidden ${
               activeDrillBanner.isEvacuate
                 ? 'border-[#7C2D12] bg-[#C2410C] text-white'
                 : 'border-[#B45309] bg-[#F59E0B] text-[#111827]'
             }`}
           >
             <div
-              className={`mx-auto flex ${maxWidth} flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6`}
+              className={`mx-auto flex ${maxWidth} flex-wrap items-center justify-between gap-2 px-3.5 py-2 sm:px-6`}
             >
-              <div className="flex items-center gap-2.5 text-sm font-extrabold">
+              <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold">
                 <span
                   aria-hidden="true"
-                  className={`hudyat-alert-pulse inline-block h-2.5 w-2.5 shrink-0 rounded-full ${
+                  className={`hudyat-alert-pulse inline-block h-2 w-2 shrink-0 rounded-full ${
                     activeDrillBanner.isEvacuate ? 'bg-white' : 'bg-[#111827]'
                   }`}
                 />
                 <HudyatIcon
                   name={activeDrillBanner.isEvacuate ? 'running' : 'shield'}
-                  className="h-5 w-5 shrink-0"
+                  className="h-4 w-4 shrink-0"
                 />
                 <span className="hudyat-display tracking-wide">
                   ACTIVE DRILL: {activeDrillBanner.phaseLabel}
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 {activeDrillBanner.alertActive &&
                   activeDrillBanner.awaitingAudioUnlock &&
                   activeDrillBanner.onEnableAudio && (
                     <button
                       type="button"
                       onClick={activeDrillBanner.onEnableAudio}
-                      className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-xl border-2 border-[#111827] bg-white px-4 py-2 text-xs sm:text-sm font-bold text-[#111827] transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B2545] cursor-pointer"
+                      className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-xl border-2 border-[#111827] bg-white px-3 py-1.5 text-xs font-bold text-[#111827] transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B2545] cursor-pointer"
                     >
                       <HudyatIcon name="sound" className="h-4 w-4 shrink-0" />
                       <span>Tap to enable alert sound</span>
@@ -162,7 +151,7 @@ function AppShell({
                   <button
                     type="button"
                     onClick={activeDrillBanner.onStopAlert}
-                    className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-xl border-2 border-[#111827]/25 bg-white px-4 py-2 text-xs sm:text-sm font-bold text-[#0F172A] transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B2545] cursor-pointer"
+                    className="inline-flex min-h-12 min-w-12 items-center justify-center gap-1.5 rounded-xl border-2 border-[#111827]/25 bg-white px-3 py-1.5 text-xs font-bold text-[#0F172A] transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B2545] cursor-pointer"
                   >
                     <HudyatIcon name="mute" className="h-4 w-4 shrink-0" />
                     <span>Stop Alert / Silence</span>
@@ -171,7 +160,7 @@ function AppShell({
 
                 <Link
                   to="/student/alert"
-                  className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border-2 border-white/25 bg-[#0B2545] px-4 py-2 text-xs sm:text-sm font-bold text-white transition-colors hover:bg-[#133663] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border-2 border-white/25 bg-[#0B2545] px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#133663] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
                   ACTIVE DRILL — Return to Alert
                 </Link>
@@ -180,30 +169,30 @@ function AppShell({
           </div>
         )}
 
-        {/* Main Content Area (pb-24 clears mobile bottom tab bar) */}
+        {/* Main Content Area (pb-20 clears mobile bottom tab bar cleanly) */}
         <main
           className={
             isFullBleed
-              ? 'flex-1 w-full pb-24 lg:pb-10 print:p-0'
-              : `mx-auto flex-1 w-full ${maxWidth} px-4 pt-6 pb-24 sm:px-6 sm:pt-8 lg:pb-10 print:max-w-none print:p-0`
+              ? 'flex-1 w-full pb-20 lg:pb-10 print:p-0'
+              : `mx-auto flex-1 w-full ${maxWidth} px-3.5 pt-4 pb-24 sm:px-6 sm:pt-8 lg:pb-10 print:max-w-none print:p-0`
           }
         >
           {!hidePageHeader && (title || subtitle || actions) && (
-            <div className="mb-6 pb-5 border-b border-[#CBD5E1] flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between print:mb-4">
-              <div className="min-w-0 border-l-4 border-[#0E7490] pl-4">
+            <div className="mb-4 pb-3.5 sm:mb-6 sm:pb-5 border-b border-[#CBD5E1] flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between print:mb-4">
+              <div className="min-w-0 border-l-4 border-[#0E7490] pl-3 sm:pl-4">
                 {title && (
-                  <h1 className="text-2xl sm:text-[30px] font-extrabold tracking-tight text-[#0B2545] leading-tight">
+                  <h1 className="text-xl sm:text-[30px] font-extrabold tracking-tight text-[#0B2545] leading-tight">
                     {title}
                   </h1>
                 )}
                 {subtitle && (
-                  <p className="mt-1 text-base sm:text-sm font-normal text-[#475569] max-w-2xl">
+                  <p className="mt-0.5 text-xs sm:text-sm font-normal text-[#475569] max-w-2xl line-clamp-2 sm:line-clamp-none">
                     {subtitle}
                   </p>
                 )}
               </div>
               {actions && (
-                <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 print:hidden">
+                <div className="flex flex-row flex-wrap items-center gap-2 print:hidden">
                   {actions}
                 </div>
               )}

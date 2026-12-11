@@ -121,7 +121,7 @@ export default function DrillControlBar({
   return (
     <Card padding="none" className="overflow-hidden border-2 border-[#0B2545]">
       {/* Monolithic Navy Signal Console Header + Recessed Elapsed Clock Bezel */}
-      <div className="relative overflow-hidden hudyat-signal-grid px-5 py-5 text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="relative overflow-hidden hudyat-signal-grid px-4 py-4 sm:px-5 sm:py-5 text-white flex flex-col md:flex-row md:items-center justify-between gap-3.5 sm:gap-4">
         <div className="space-y-1 min-w-0">
           <div className="inline-flex items-center gap-2 text-xs font-semibold text-slate-300">
             <span
@@ -160,11 +160,11 @@ export default function DrillControlBar({
         </div>
       </div>
 
-      {/* Connected 5-Stage Horizontal Command Stepper */}
-      <div className="border-b border-[#CBD5E1] bg-[#F1F5F9] px-4 py-3.5 sm:px-5">
+      {/* Connected 5-Stage Horizontal Command Stepper (single-row rail on mobile) */}
+      <div className="border-b border-[#CBD5E1] bg-[#F1F5F9] px-3.5 py-2.5 sm:px-5 sm:py-3.5">
         <ol
           aria-label="Drill phase state stepper"
-          className="grid grid-cols-2 sm:grid-cols-5 gap-2"
+          className="flex overflow-x-auto gap-2 pb-0.5 sm:pb-0 sm:grid sm:grid-cols-5"
         >
           {COMMAND_STEPS.map((step, idx) => {
             const isActive = idx === activeStepIdx;
@@ -179,7 +179,7 @@ export default function DrillControlBar({
               <li
                 key={step.id}
                 aria-current={isActive ? 'step' : undefined}
-                className={`flex items-center gap-2 rounded-xl border-2 px-3 py-2 text-xs font-bold ${stepClasses}`}
+                className={`flex shrink-0 sm:shrink items-center gap-2 rounded-xl border-2 px-3 py-1.5 sm:py-2 text-xs font-bold ${stepClasses}`}
               >
                 <HudyatIcon
                   name={isCompleted ? 'check-circle' : step.icon}
@@ -199,7 +199,7 @@ export default function DrillControlBar({
         </ol>
       </div>
 
-      <div className="p-5 space-y-4 bg-white">
+      <div className="p-4 sm:p-5 space-y-3.5 sm:space-y-4 bg-white">
         <label className="block flex-1 min-w-0">
           <span className="block text-xs font-bold text-[#475569] mb-1.5">
             Active / Selected Drill
