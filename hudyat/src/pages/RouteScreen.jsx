@@ -339,7 +339,15 @@ function RouteScreen() {
               onClearBlockedNodes={() => setBlockedNodeIds([])}
             />
 
-            <RouteSummaryBanner route={route} />
+            <RouteSummaryBanner
+              route={route}
+              blockedCount={blockedNodeIds.length}
+              checkInPath={
+                !user?.role || user.role === 'student'
+                  ? '/student/step'
+                  : '/steps'
+              }
+            />
 
             <PageGrid cols={12}>
               <RouteMapCard

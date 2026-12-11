@@ -21,9 +21,9 @@ export default function PaginationBar({
   return (
     <nav
       aria-label={ariaLabel}
-      className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-4 py-3"
+      className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3"
     >
-      <p className="text-xs font-semibold text-slate-700">
+      <p className="text-xs font-semibold text-[#475569] tabular-nums hudyat-tabular">
         Showing {startItem}–{endItem} of {totalItems} {itemLabel} (Page{' '}
         {currentPage} of {totalPages})
       </p>

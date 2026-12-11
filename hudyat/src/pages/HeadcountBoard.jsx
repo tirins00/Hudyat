@@ -5,6 +5,7 @@ import {
   doc,
   onSnapshot,
   query,
+  setDoc,
 } from 'firebase/firestore';
 import AppShell from '../components/AppShell.jsx';
 import HeadcountDemoBanner from '../components/teacher/HeadcountDemoBanner.jsx';
@@ -137,6 +138,7 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
   const [nowTick, setNowTick] = useState(() => new Date());
   const [sosState, setSosState] = useState({ drillId: '', items: [] });
   const [sosActionError, setSosActionError] = useState(null);
+  const [markingStudentUid, setMarkingStudentUid] = useState('');
   const demoSosCounterRef = useRef(0);
 
   const monitorRef = useRef(null);
@@ -608,6 +610,62 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
     }
   };
 
+  const handleMarkPresent = async (row) => {
+    if (!row?.studentUid || !activeDrillId) return;
+    setFirestoreError(null);
+    setMarkingStudentUid(row.studentUid);
+    const defaultAssemblyNodeId =
+      activeNodesList.find((n) => n.type === 'assembly')?.id || 'ASM-QUAD';
+    try {
+      if (useDemoMode) {
+        setDemoData((prev) => {
+          const filtered = prev.checkIns.filter(
+            (c) => c.studentUid !== row.studentUid,
+          );
+          return {
+            ...prev,
+            checkIns: [
+              ...filtered,
+              {
+                studentUid: row.studentUid,
+                drillId: prev.drill.id,
+                method: 'teacher',
+                assemblyNodeId: defaultAssemblyNodeId,
+                checkedInBy: actorUid,
+                verifiedBy: actorUid,
+                checkedInAt: Timestamp.now(),
+              },
+            ],
+          };
+        });
+        return;
+      }
+
+      const db = getHeadcountFirestore();
+      if (!db) return;
+      await setDoc(
+        doc(db, 'drills', activeDrillId, 'checkIns', row.studentUid),
+        {
+          studentUid: row.studentUid,
+          drillId: activeDrillId,
+          method: 'teacher',
+          assemblyNodeId: defaultAssemblyNodeId,
+          checkedInBy: actorUid,
+          byUid: actorUid,
+          verifiedBy: actorUid,
+          checkedInAt: Timestamp.now(),
+        },
+        { merge: true },
+      );
+    } catch (err) {
+      setFirestoreError(
+        err instanceof Error ? err.message : 'Failed to mark student present.',
+      );
+    } finally {
+      setMarkingStudentUid('');
+    }
+  };
+
   const activeUsersList = useDemoMode ? demoData.users : liveUsers;
   const showTotalStudents =
     !isTeacherRole && canViewTotalStudents(authUser?.role);
@@ -806,6 +864,8 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
                 groupCounts={groupCounts}
                 selectedGroupKey={effectiveSelectedGroupKey}
                 onSelectGroup={setSelectedGroupKey}
+                onMarkPresent={activeDrill ? handleMarkPresent : undefined}
+                markingStudentUid={markingStudentUid}
                 emptyMessage="No students assigned to your sections for this drill yet."
               />
             )}

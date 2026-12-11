@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { DEFAULT_PAGE_SIZE, paginateItems } from '../../utils/pagination.js';
 import Button from '../ui/Button.jsx';
 import Card from '../ui/Card.jsx';
+import HudyatIcon from '../ui/HudyatIcon.jsx';
 import PaginationBar from '../ui/PaginationBar.jsx';
 import StatusBadge from '../ui/StatusBadge.jsx';
 
 /**
- * Active incoming SOS alert cards for coordinators and teachers on
- * HeadcountBoard, paginated whenever more than 15 active alerts exist.
+ * Urgent Active SOS Panel (#B91C1C cards with preset alert type, location,
+ * and Acknowledge / Resolve controls), paginated whenever >15 active alerts exist.
  */
 export default function HeadcountSosAlertList({
   incomingSosAlerts = [],
@@ -41,7 +42,7 @@ export default function HeadcountSosAlertList({
       {sosActionError && (
         <div
           role="alert"
-          className="rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-bold text-red-950"
+          className="rounded-xl border border-[#B91C1C]/40 bg-[#FEF2F2] px-4 py-3 text-sm font-semibold text-[#991B1B]"
         >
           {sosActionError}
         </div>
@@ -80,37 +81,41 @@ export default function HeadcountSosAlertList({
             role="alert"
             tone="danger"
             padding="none"
-            className="overflow-hidden"
+            className="overflow-hidden border-2 border-[#B91C1C]"
           >
-            <div className="bg-red-700 text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white text-red-900">
-                  SOS
+            <div className="bg-[#B91C1C] text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-[#B91C1C]">
+                  <HudyatIcon name="sos-bell" className="h-3.5 w-3.5 shrink-0" />
+                  <span>SOS</span>
                 </span>
                 <h2 className="text-base font-extrabold">{studentName}</h2>
               </div>
-              <StatusBadge status={isAcknowledged ? 'acknowledged' : 'active'}>
+              <StatusBadge
+                status={isAcknowledged ? 'acknowledged' : 'active'}
+                pulse={!isAcknowledged}
+              >
                 {isAcknowledged ? 'Acknowledged' : 'Active'}
               </StatusBadge>
             </div>
 
-            <div className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div className="space-y-1 text-sm text-slate-950">
-                <p className="text-base font-extrabold text-red-950">
+            <div className="bg-white p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div className="space-y-1.5 text-sm text-[#0F172A]">
+                <p className="text-base font-extrabold text-[#7F1D1D]">
                   {sos.message || 'Emergency assistance needed'}
                 </p>
                 {sos.note && (
-                  <p className="font-semibold text-slate-900">
-                    Note: {sos.note}
-                  </p>
+                  <p className="font-medium text-[#334155]">Note: {sos.note}</p>
                 )}
-                <p className="font-semibold text-slate-800">
-                  Last known zone:{' '}
-                  <span className="font-extrabold text-slate-950">
-                    {zoneLabel}
-                  </span>{' '}
-                  • Sent at{' '}
-                  <span className="font-extrabold text-slate-950">
+                <p className="flex flex-wrap items-center gap-1.5 font-medium text-[#475569]">
+                  <HudyatIcon
+                    name="pin"
+                    className="h-4 w-4 shrink-0 text-[#B91C1C]"
+                  />
+                  <span>Last known zone:</span>
+                  <span className="font-bold text-[#0F172A]">{zoneLabel}</span>
+                  <span>· Sent at</span>
+                  <span className="font-bold text-[#0F172A] tabular-nums hudyat-tabular">
                     {timeSent}
                   </span>
                 </p>
@@ -155,9 +160,13 @@ export default function HeadcountSosAlertList({
       )}
 
       {incomingSosAlerts.length === 0 && resolvedSosCount > 0 && (
-        <p className="text-xs font-bold text-emerald-950 bg-emerald-50 border border-emerald-300 rounded-xl px-3.5 py-2.5">
-          All SOS alerts resolved ({resolvedSosCount} resolved).
-        </p>
+        <div className="flex items-center gap-2 text-xs font-bold text-[#14532D] bg-[#F0FDF4] border border-[#15803D]/35 rounded-xl px-4 py-3">
+          <HudyatIcon
+            name="check-circle"
+            className="h-4 w-4 shrink-0 text-[#15803D]"
+          />
+          <span>All SOS alerts resolved ({resolvedSosCount} resolved).</span>
+        </div>
       )}
     </section>
   );

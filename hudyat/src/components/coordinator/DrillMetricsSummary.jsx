@@ -37,7 +37,7 @@ export default function DrillMetricsSummary({
       </div>
 
       {countedResponses.length === 0 ? (
-        <p className="text-sm font-medium text-slate-600">
+        <p className="text-sm font-medium text-[#475569]">
           {requiresQrVerification
             ? 'No QR-verified assembly arrivals recorded yet.'
             : 'No step responses recorded yet.'}
@@ -47,20 +47,20 @@ export default function DrillMetricsSummary({
           {countedResponses.map((r, i) => (
             <li
               key={r.uid || r.id}
-              className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-sm"
+              className="flex items-center justify-between gap-3 rounded-xl border border-[#15803D]/25 bg-[#F0FDF4] px-3.5 py-2.5 text-sm"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-xs font-bold text-white">
+                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#15803D] text-xs font-bold text-white tabular-nums">
                   {i + 1}
                 </span>
                 <div className="min-w-0">
-                  <div className="font-bold text-slate-950 truncate">
+                  <div className="font-bold text-[#0F172A] truncate">
                     {r.displayName || r.uid}
                   </div>
-                  <div className="text-xs font-medium text-slate-700 truncate">
+                  <div className="text-xs font-medium text-[#475569] truncate">
                     {r.status}
                     {r.nodeId || r.currentNodeId
-                      ? ` • Node: ${r.nodeId || r.currentNodeId}`
+                      ? ` · Node: ${r.nodeId || r.currentNodeId}`
                       : ''}
                   </div>
                 </div>

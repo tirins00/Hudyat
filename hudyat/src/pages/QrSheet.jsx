@@ -146,8 +146,8 @@ function QrSheet() {
               margin: 2,
               errorCorrectionLevel: 'M',
               color: {
-                dark: '#0f172a',
-                light: '#ffffff',
+                dark: '#0B2545',
+                light: '#FFFFFF',
               },
             });
             return [node.id, url];

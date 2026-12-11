@@ -3,13 +3,14 @@ import { isVerifiedCheckIn } from '../../services/HeadcountService.js';
 import { DEFAULT_PAGE_SIZE, paginateItems } from '../../utils/pagination.js';
 import Button from '../ui/Button.jsx';
 import Card from '../ui/Card.jsx';
+import HudyatIcon from '../ui/HudyatIcon.jsx';
 import PaginationBar from '../ui/PaginationBar.jsx';
 import StatusBadge from '../ui/StatusBadge.jsx';
 
 /**
  * Search-first student check-in status table for AssistedCheckInPage with
- * pagination (max 15 per page), teacher mark-present, peer submission, and
- * peer verification actions.
+ * pagination (max 15 per page), one-tap teacher mark-present, peer submission,
+ * and peer verification actions.
  */
 export default function AssistedRosterTable({
   students = [],
@@ -32,12 +33,18 @@ export default function AssistedRosterTable({
     return (
       <Card
         aria-label="Search prompt"
-        className="text-center py-8 px-6 space-y-2"
+        className="text-center py-8 px-6 space-y-2.5"
       >
-        <p className="text-base font-extrabold text-slate-950">
+        <div
+          aria-hidden="true"
+          className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#0B2545]/10 text-[#0B2545]"
+        >
+          <HudyatIcon name="users" className="h-6 w-6" />
+        </div>
+        <p className="text-base font-bold text-[#0F172A]">
           Search by student name or student number to check in a student
         </p>
-        <p className="text-sm font-medium text-slate-700">
+        <p className="text-base sm:text-sm font-normal text-[#475569]">
           Enter a name or student ID above to display matching records.
         </p>
       </Card>
@@ -53,7 +60,7 @@ export default function AssistedRosterTable({
       className="overflow-hidden"
     >
       {students.length > 0 && (
-        <div className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700">
+        <div className="border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5 text-xs font-semibold text-[#475569] tabular-nums hudyat-tabular">
           {pagination.totalPages > 1
             ? `Showing ${pagination.startItem}–${pagination.endItem} of ${pagination.totalItems} matching students`
             : `${pagination.totalItems} matching ${pagination.totalItems === 1 ? 'student' : 'students'}`}
@@ -63,33 +70,24 @@ export default function AssistedRosterTable({
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="bg-slate-50 border-b border-slate-200 text-slate-700">
-              <th
-                scope="col"
-                className="py-3.5 px-4 text-xs font-extrabold uppercase tracking-wider"
-              >
+            <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#475569]">
+              <th scope="col" className="py-3.5 px-4 text-xs font-bold">
                 Name
               </th>
-              <th
-                scope="col"
-                className="py-3.5 px-4 text-xs font-extrabold uppercase tracking-wider"
-              >
+              <th scope="col" className="py-3.5 px-4 text-xs font-bold">
                 Status
               </th>
-              <th
-                scope="col"
-                className="py-3.5 px-4 text-xs font-extrabold uppercase tracking-wider"
-              >
+              <th scope="col" className="py-3.5 px-4 text-xs font-bold">
                 Action
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-200 text-slate-900">
+          <tbody className="divide-y divide-[#E2E8F0] text-[#0F172A]">
             {pagination.items.length === 0 ? (
               <tr>
                 <td
                   colSpan={3}
-                  className="py-6 px-4 text-center text-sm font-medium text-slate-700"
+                  className="py-6 px-4 text-center text-sm font-medium text-[#475569]"
                 >
                   No matching students found in campus roster.
                 </td>
@@ -105,13 +103,13 @@ export default function AssistedRosterTable({
                   student.studentNumber || student.studentNo || '';
 
                 return (
-                  <tr key={student.uid} className="hover:bg-slate-50/70">
+                  <tr key={student.uid} className="hover:bg-[#F8FAFC]">
                     <td className="py-3.5 px-4">
-                      <p className="text-sm font-bold text-slate-950">
+                      <p className="text-base sm:text-sm font-bold text-[#0F172A]">
                         {student.displayName}
                       </p>
                       {studentIdText && (
-                        <p className="text-xs font-medium text-slate-600">
+                        <p className="text-xs font-mono font-medium text-[#475569] tabular-nums">
                           {studentIdText}
                         </p>
                       )}
@@ -131,15 +129,19 @@ export default function AssistedRosterTable({
                       )}
                     </td>
 
-                    <td className="py-3.5 px-4">
+                    <td className="py-2.5 px-4">
                       {!checkIn ? (
                         canVerifyOrMarkPresent ? (
                           <Button
-                            variant="primary"
+                            variant="success"
                             size="sm"
                             onClick={() => void onMarkPresent(student)}
                           >
-                            Mark present
+                            <HudyatIcon
+                              name="check-circle"
+                              className="h-4 w-4 shrink-0"
+                            />
+                            <span>Mark present</span>
                           </Button>
                         ) : (
                           <Button
@@ -169,12 +171,12 @@ export default function AssistedRosterTable({
                             </Button>
                           </div>
                         ) : (
-                          <span className="text-xs font-semibold text-amber-900">
+                          <span className="text-xs font-semibold text-[#92400E]">
                             Awaiting teacher verification
                           </span>
                         )
                       ) : (
-                        <span className="text-xs font-semibold text-slate-600">
+                        <span className="text-xs font-semibold text-[#15803D]">
                           Verified
                         </span>
                       )}

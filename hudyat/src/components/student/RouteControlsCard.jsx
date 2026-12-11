@@ -3,6 +3,7 @@ import { NODE_TYPES } from '../../types/models.js';
 import Button from '../ui/Button.jsx';
 import Card from '../ui/Card.jsx';
 import ErrorBanner from '../ui/ErrorBanner.jsx';
+import HudyatIcon from '../ui/HudyatIcon.jsx';
 import StatusBanner from '../ui/StatusBanner.jsx';
 
 /**
@@ -168,9 +169,15 @@ export default function RouteControlsCard({
                   size="sm"
                   aria-pressed={isBlocked}
                   onClick={() => onToggleBlockedNode(node.id)}
+                  className="rounded-full"
                 >
-                  {isBlocked ? 'BLOCKED: ' : 'Block '}
-                  {node.label}
+                  {isBlocked && (
+                    <HudyatIcon name="warning" className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span>
+                    {isBlocked ? 'BLOCKED: ' : 'Block '}
+                    {node.label}
+                  </span>
                 </Button>
               );
             })}

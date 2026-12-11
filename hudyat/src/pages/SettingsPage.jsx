@@ -116,7 +116,7 @@ export function SettingsPage() {
                   Role
                 </dt>
                 <dd className="mt-0.5">
-                  <span className="inline-flex items-center rounded-full bg-slate-900 px-2.5 py-0.5 text-xs font-extrabold uppercase tracking-wider text-white">
+                  <span className="inline-flex items-center rounded-full bg-[#0B2545] px-3 py-0.5 text-xs font-bold tracking-wide text-white">
                     {roleLabel}
                   </span>
                 </dd>
@@ -182,10 +182,10 @@ export function SettingsPage() {
               aria-labelledby="pref-demo-label"
               aria-describedby="pref-demo-desc"
               onClick={() => setShowDemoControls(!showDemoControls)}
-              className={`inline-flex min-h-12 min-w-28 shrink-0 items-center justify-center gap-2 rounded-xl border px-4 text-sm font-extrabold transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 ${
+              className={`inline-flex min-h-12 min-w-28 shrink-0 items-center justify-center gap-2 rounded-xl border px-4 text-sm font-bold transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E7490] ${
                 showDemoControls
-                  ? 'border-slate-950 bg-slate-950 text-white'
-                  : 'border-slate-300 bg-slate-100 text-slate-900 hover:bg-slate-200'
+                  ? 'border-[#0E7490] bg-[#0E7490] text-white'
+                  : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#0F172A] hover:bg-[#E2E8F0]'
               }`}
             >
               <span>{showDemoControls ? 'On' : 'Off'}</span>
@@ -207,15 +207,15 @@ export function SettingsPage() {
                   <Link
                     key={item.to}
                     to={item.to}
-                    className="flex min-h-12 flex-col justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-left transition hover:border-slate-400 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950"
+                    className="flex min-h-12 flex-col justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-left transition hover:border-[#0E7490] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E7490]"
                   >
-                    <div className="flex items-center gap-2.5 text-slate-950">
-                      <NavIcon name={item.icon} className="h-5 w-5 shrink-0" />
-                      <span className="text-sm font-extrabold">
+                    <div className="flex items-center gap-2.5 text-[#0B2545]">
+                      <NavIcon name={item.icon} className="h-5 w-5 shrink-0 text-[#0E7490]" />
+                      <span className="text-sm font-bold">
                         {item.label}
                       </span>
                     </div>
-                    <p className="text-xs font-medium text-slate-700">
+                    <p className="text-xs font-medium text-[#475569]">
                       {item.description}
                     </p>
                   </Link>

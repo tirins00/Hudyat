@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
+import HudyatIcon from './ui/HudyatIcon.jsx';
 
 /**
- * Reusable camera QR code scanner based on Dev 3's Html5Qrcode implementation.
- * Uses rear camera (`facingMode: 'environment'`) and safely releases the stream on unmount.
+ * Reusable camera QR code scanner with crisp viewfinder frame.
+ * Uses rear camera (`facingMode: 'environment'`) and releases stream cleanly on unmount.
  */
 export default function QrCameraScanner({
   elementId = 'hudyat-step-qr-reader',
@@ -84,15 +85,41 @@ export default function QrCameraScanner({
 
   return (
     <div className="space-y-3">
-      <div className="rounded-xl border-2 border-dashed border-slate-400 bg-slate-100 p-4 flex flex-col items-center justify-center min-h-[240px]">
+      <div className="relative rounded-xl border-2 border-[#0B2545]/20 bg-[#0B2545]/[0.04] p-5 flex flex-col items-center justify-center min-h-[248px]">
+        {/* Crisp viewfinder corner brackets */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-3 left-3 h-6 w-6 rounded-tl-md border-t-[3px] border-l-[3px] border-[#0E7490]"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-3 right-3 h-6 w-6 rounded-tr-md border-t-[3px] border-r-[3px] border-[#0E7490]"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-3 left-3 h-6 w-6 rounded-bl-md border-b-[3px] border-l-[3px] border-[#0E7490]"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-3 right-3 h-6 w-6 rounded-br-md border-b-[3px] border-r-[3px] border-[#0E7490]"
+        />
+
         <div
           id={elementId}
           className="w-full max-w-sm overflow-hidden rounded-lg"
         />
         {!isScanning && (
-          <p className="mt-2 text-center text-sm font-semibold text-slate-700">
-            {idleHint}
-          </p>
+          <div className="flex flex-col items-center gap-2.5 text-center max-w-xs">
+            <span
+              aria-hidden="true"
+              className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#0B2545] text-white"
+            >
+              <HudyatIcon name="qr" className="h-6 w-6" />
+            </span>
+            <p className="text-base sm:text-sm font-medium text-[#475569]">
+              {idleHint}
+            </p>
+          </div>
         )}
       </div>
 
@@ -102,17 +129,18 @@ export default function QrCameraScanner({
             type="button"
             disabled={disabled}
             onClick={() => void startCamera()}
-            className="hudyat-btn hudyat-btn-primary"
+            className="hudyat-btn hudyat-btn-primary w-full sm:w-auto"
           >
-            Start Camera Scan
+            <HudyatIcon name="camera" className="h-5 w-5 shrink-0" />
+            <span>Start Camera Scan</span>
           </button>
         ) : (
           <button
             type="button"
             onClick={() => void stopCamera()}
-            className="hudyat-btn hudyat-btn-danger"
+            className="hudyat-btn hudyat-btn-danger w-full sm:w-auto"
           >
-            Stop Camera
+            <span>Stop Camera</span>
           </button>
         )}
       </div>
@@ -120,7 +148,7 @@ export default function QrCameraScanner({
       {cameraError && (
         <p
           role="alert"
-          className="rounded-lg border-2 border-amber-800 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-950"
+          className="rounded-xl border border-[#D97706] bg-[#FFFBEB] px-4 py-3 text-sm font-semibold text-[#111827]"
         >
           {cameraError}
         </p>

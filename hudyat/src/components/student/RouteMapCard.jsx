@@ -54,10 +54,10 @@ export default function RouteMapCard({
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => onSelectedFloorChange(floorStr)}
-                className={`inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border px-4 py-2 text-sm font-extrabold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800 ${
+                className={`inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border px-4 py-2 text-sm font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E7490] ${
                   isActive
-                    ? 'border-slate-950 bg-slate-950 text-white'
-                    : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-100'
+                    ? 'border-[#0B2545] bg-[#0B2545] text-white'
+                    : 'border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F1F5F9]'
                 }`}
               >
                 Floor {floor}
@@ -69,10 +69,10 @@ export default function RouteMapCard({
             type="button"
             aria-pressed={selectedFloor === 'route'}
             onClick={() => onSelectedFloorChange('route')}
-            className={`inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border px-4 py-2 text-sm font-extrabold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800 ${
+            className={`inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border px-4 py-2 text-sm font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E7490] ${
               selectedFloor === 'route'
-                ? 'border-emerald-800 bg-emerald-800 text-white'
-                : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-100'
+                ? 'border-[#0E7490] bg-[#0E7490] text-white'
+                : 'border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F1F5F9]'
             }`}
           >
             Route Overview

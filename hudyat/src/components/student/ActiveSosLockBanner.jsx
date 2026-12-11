@@ -1,4 +1,5 @@
 import Card from '../ui/Card.jsx';
+import HudyatIcon from '../ui/HudyatIcon.jsx';
 import StatusBadge from '../ui/StatusBadge.jsx';
 
 /**
@@ -21,12 +22,18 @@ export default function ActiveSosLockBanner({ activeSos }) {
       aria-live="assertive"
       tone="danger"
       padding="compact"
-      className="border-2 border-red-800 bg-red-50 space-y-1.5"
+      className="border-2 border-[#B91C1C] bg-[#FEF2F2] space-y-1.5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-extrabold text-red-950">
-          Active SOS Pending — Safety confirmation is paused until a coordinator
-          or marshal resolves your SOS alert.
+        <p className="flex items-start gap-2 text-sm font-bold text-[#7F1D1D]">
+          <HudyatIcon
+            name="sos-bell"
+            className="mt-0.5 h-5 w-5 shrink-0 text-[#B91C1C]"
+          />
+          <span>
+            Active SOS Pending — Safety confirmation is paused until a
+            coordinator or marshal resolves your SOS alert.
+          </span>
         </p>
         <StatusBadge
           status={normalizedStatus === 'acknowledged' ? 'acknowledged' : 'active'}
@@ -36,7 +43,7 @@ export default function ActiveSosLockBanner({ activeSos }) {
       </div>
 
       {activeSos.message && (
-        <p className="text-xs font-bold text-red-900">
+        <p className="text-xs font-semibold text-[#991B1B] pl-7">
           Reported alert: {activeSos.message}
           {activeSos.zoneLabel ? ` · Zone: ${activeSos.zoneLabel}` : ''}
         </p>

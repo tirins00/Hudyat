@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import AppShell from '../components/AppShell.jsx';
 import AlertActionGrid from '../components/student/AlertActionGrid.jsx';
 import AlertPhaseCard from '../components/student/AlertPhaseCard.jsx';
-import PageStack from '../components/ui/PageStack.jsx';
 import { useAuth } from '../routes/authContext.js';
 import {
   claimPhaseAlertTrigger,
@@ -19,28 +18,55 @@ import { DRILL_PHASES, ROLES } from '../types/models.js';
 
 const PHASE_ALERT_COPY = Object.freeze({
   [DRILL_PHASES.DCH]: {
-    badge: 'DROP • COVER • HOLD ON',
+    badge: 'DROP • COVER • HOLD',
     badgeStatus: 'dch',
     cardTone: 'warning',
-    title: 'EARTHQUAKE DRILL ALERT',
+    icon: 'shield',
+    title: 'DROP. COVER. HOLD.',
     instructions:
       'Drop to the floor, take cover under a sturdy desk or table, and hold on until the shaking stops.',
+    steps: [
+      'Drop to your hands and knees immediately.',
+      'Cover your head and neck under a sturdy desk or table.',
+      'Hold on and stay put until the Evacuate signal sounds.',
+    ],
+    primaryCtaLabel: 'Confirm I Am Taking Cover',
+    primaryTarget: 'step',
+    floodClass: 'bg-[#F59E0B] text-[#111827]',
   },
   [DRILL_PHASES.EVACUATE]: {
-    badge: 'EVACUATE NOW • NO ELEVATORS',
+    badge: 'EVACUATE • NO ELEVATORS',
     badgeStatus: 'evacuate',
-    cardTone: 'danger',
-    title: 'EVACUATION PHASE ACTIVE',
+    cardTone: 'evacuate',
+    icon: 'running',
+    title: 'EVACUATE NOW.',
     instructions:
       'Proceed calmly to your designated assembly area using stairwells only. Do not use elevators.',
+    steps: [
+      'Leave belongings behind and move calmly toward the nearest exit.',
+      'Use stairwells only — never use elevators.',
+      'Go to your Assembly Area and scan the posted QR code.',
+    ],
+    primaryCtaLabel: 'Open Assembly QR Check-In',
+    primaryTarget: 'step',
+    floodClass: 'bg-[#C2410C] text-white',
   },
   [DRILL_PHASES.ENDED]: {
     badge: 'ALL CLEAR',
-    badgeStatus: 'ended',
+    badgeStatus: 'safe',
     cardTone: 'success',
-    title: 'DRILL ENDED',
+    icon: 'check-circle',
+    title: 'ALL CLEAR.',
     instructions:
       'The drill has concluded. Follow coordinator instructions to return to rooms.',
+    steps: [
+      'Wait for your teacher or marshal to release your section.',
+      'Return to classrooms calmly along normal walkways.',
+      'Report any injuries or hazards to campus safety staff.',
+    ],
+    primaryCtaLabel: 'Return to Drill & Check-In',
+    primaryTarget: 'step',
+    floodClass: 'bg-[#15803D] text-white',
   },
 });
 
@@ -77,9 +103,6 @@ export default function AlertScreen({
     });
   }, [soundService]);
 
-  // Subscribe to shared DrillAlertLoop state. Do NOT stop the global loop on
-  // unmount — ActiveDrillWatcher owns app-wide loop teardown so navigating to
-  // Route/Step screens or React StrictMode remounts never kill active alarms.
   useEffect(() => {
     return alertLoop.subscribe((nextState) => {
       setAlertLoopState(nextState);
@@ -167,13 +190,15 @@ export default function AlertScreen({
     ? '/student/assisted-check-in'
     : '/assisted-check-in';
   const sosPath = isStudent ? '/student/sos' : '/headcount';
+  const primaryPath = copy.primaryTarget === 'route' ? routePath : stepPath;
 
   return (
     <AppShell
       title="Emergency Alert"
-      subtitle="Visual, haptic, and audio alert with direct drill actions."
+      fullBleedClassName={copy.floodClass}
+      hidePageHeader
     >
-      <PageStack>
+      <div className="mx-auto flex min-h-[calc(100vh-8rem)] max-w-2xl flex-col justify-between px-4 py-6 sm:px-6 sm:py-8 gap-6">
         <AlertPhaseCard
           drill={drill}
           phase={phase}
@@ -187,17 +212,20 @@ export default function AlertScreen({
           onToggleSoundMute={handleToggleSoundMute}
           onStopOrReplayAlert={handleStopOrReplayAlert}
           onEnableAudio={handleEnableAudio}
+          primaryCtaLabel={copy.primaryCtaLabel}
+          onPrimaryAction={() => navigate(primaryPath)}
         />
 
         <AlertActionGrid
           isStudent={isStudent}
+          phase={phase}
           stepPath={stepPath}
           routePath={routePath}
           peerCheckInPath={peerCheckInPath}
           sosPath={sosPath}
           onNavigate={(path) => navigate(path)}
         />
-      </PageStack>
+      </div>
     </AppShell>
   );
 }

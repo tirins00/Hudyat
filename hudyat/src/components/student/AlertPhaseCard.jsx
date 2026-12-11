@@ -1,11 +1,68 @@
-import Button from '../ui/Button.jsx';
-import Card from '../ui/Card.jsx';
-import StatusBadge from '../ui/StatusBadge.jsx';
+import { DRILL_PHASES } from '../../types/models.js';
+import HudyatIcon from '../ui/HudyatIcon.jsx';
+
+const PHASE_SURFACE_STYLES = Object.freeze({
+  [DRILL_PHASES.DCH]: {
+    container: 'bg-[#F59E0B] text-[#111827]',
+    arcColor: 'text-[#111827]/12',
+    pill: 'bg-[#111827] text-[#F59E0B]',
+    dot: 'bg-[#F59E0B]',
+    iconWrap: 'bg-[#111827] text-[#F59E0B] border-[#111827]',
+    plaque: 'bg-white text-[#0F172A] border-2 border-[#111827]',
+    plaqueHeader: 'bg-[#111827] text-[#F59E0B]',
+    stepBadge: 'bg-[#111827] text-[#F59E0B]',
+    primaryBtn:
+      'bg-[#111827] text-white hover:bg-[#1F2937] border-[#111827] focus-visible:outline-[#111827]',
+    cueBar: 'bg-[#111827]/12 border-[#111827]/25',
+    cueBtn:
+      'bg-white text-[#111827] border-[#111827]/30 hover:bg-slate-100',
+    cueActiveBtn:
+      'bg-[#B91C1C] text-white border-[#7F1D1D] hover:bg-[#991B1B]',
+    metaText: 'text-[#111827]/85',
+  },
+  [DRILL_PHASES.EVACUATE]: {
+    container: 'bg-[#C2410C] text-white',
+    arcColor: 'text-white/14',
+    pill: 'bg-white text-[#9A3412]',
+    dot: 'bg-[#C2410C]',
+    iconWrap: 'bg-white text-[#C2410C] border-white',
+    plaque: 'bg-white text-[#0F172A] border-2 border-white',
+    plaqueHeader: 'bg-[#7C2D12] text-white',
+    stepBadge: 'bg-[#C2410C] text-white',
+    primaryBtn:
+      'bg-white text-[#9A3412] hover:bg-orange-50 border-white focus-visible:outline-white',
+    cueBar: 'bg-black/22 border-white/25',
+    cueBtn:
+      'bg-white/15 text-white border-white/35 hover:bg-white/25',
+    cueActiveBtn:
+      'bg-[#0B2545] text-white border-white/40 hover:bg-[#133663]',
+    metaText: 'text-orange-100',
+  },
+  [DRILL_PHASES.ENDED]: {
+    container: 'bg-[#15803D] text-white',
+    arcColor: 'text-white/14',
+    pill: 'bg-white text-[#14532D]',
+    dot: 'bg-[#15803D]',
+    iconWrap: 'bg-white text-[#15803D] border-white',
+    plaque: 'bg-white text-[#0F172A] border-2 border-white',
+    plaqueHeader: 'bg-[#14532D] text-white',
+    stepBadge: 'bg-[#15803D] text-white',
+    primaryBtn:
+      'bg-white text-[#14532D] hover:bg-emerald-50 border-white focus-visible:outline-white',
+    cueBar: 'bg-black/20 border-white/25',
+    cueBtn:
+      'bg-white/15 text-white border-white/35 hover:bg-white/25',
+    cueActiveBtn:
+      'bg-[#0B2545] text-white border-white/40 hover:bg-[#133663]',
+    metaText: 'text-emerald-100',
+  },
+});
 
 /**
- * Displays the active emergency alert phase banner, safety instructions,
- * and visual/haptic/audio cue controls with explicit Stop Alert / Silence.
- * Preserves < 3 Hz pulse invariant.
+ * Full-screen physical-placard emergency alert takeover.
+ * Anchored by concentric HUDYAT broadcast signal arcs behind the phase emblem,
+ * 36–40px bold command headline, architectural 3-step safety placard,
+ * uncluttered cue bar (< 3 Hz pulse), and one dominant bottom CTA.
  */
 export default function AlertPhaseCard({
   drill,
@@ -20,93 +77,180 @@ export default function AlertPhaseCard({
   onToggleSoundMute,
   onStopOrReplayAlert,
   onEnableAudio,
+  primaryCtaLabel,
+  onPrimaryAction,
 }) {
+  const theme =
+    PHASE_SURFACE_STYLES[phase] || PHASE_SURFACE_STYLES[DRILL_PHASES.DCH];
+  const iconName =
+    copy.icon ||
+    (phase === DRILL_PHASES.EVACUATE
+      ? 'running'
+      : phase === DRILL_PHASES.ENDED
+        ? 'check-circle'
+        : 'shield');
+  const steps =
+    Array.isArray(copy.steps) && copy.steps.length > 0
+      ? copy.steps
+      : [copy.instructions];
+
   return (
-    <Card
-      as="section"
+    <section
       role="alertdialog"
       aria-live="assertive"
       aria-label={copy.title}
-      tone={copy.cardTone}
-      className="text-center space-y-5 p-6 sm:p-8"
+      className={`relative overflow-hidden rounded-xl p-5 sm:p-8 text-center space-y-6 ${theme.container}`}
     >
-      <div className="flex items-center justify-center">
-        <StatusBadge status={copy.badgeStatus} pulse={isLive}>
-          {copy.badge}
-        </StatusBadge>
+      {/* Concentric HUDYAT broadcast signal arcs radiating behind emblem */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 360 220"
+        className={`pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[360px] h-[220px] ${theme.arcColor}`}
+        fill="none"
+      >
+        <circle cx="180" cy="116" r="56" stroke="currentColor" strokeWidth="6" />
+        <circle cx="180" cy="116" r="96" stroke="currentColor" strokeWidth="6" />
+        <circle cx="180" cy="116" r="136" stroke="currentColor" strokeWidth="6" />
+      </svg>
+
+      {/* Status Pill + Giant Emblem + 36–40px Command Headline */}
+      <div className="relative flex flex-col items-center gap-3.5">
+        <span
+          className={`hudyat-display inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-extrabold tracking-wider shadow-xs ${theme.pill}`}
+        >
+          {isLive && (
+            <span
+              aria-hidden="true"
+              className={`hudyat-alert-pulse inline-block h-2.5 w-2.5 shrink-0 rounded-full ${theme.dot}`}
+            />
+          )}
+          <HudyatIcon name={iconName} className="h-4 w-4 shrink-0" />
+          <span>{copy.badge}</span>
+        </span>
+
+        <div
+          aria-hidden="true"
+          className={`flex h-20 w-20 items-center justify-center rounded-2xl border-2 shadow-md ${theme.iconWrap}`}
+        >
+          <HudyatIcon name={iconName} className="h-12 w-12" />
+        </div>
+
+        <h1 className="hudyat-display text-[36px] sm:text-[42px] font-extrabold leading-[1.04] tracking-tight">
+          {copy.title}
+        </h1>
+
+        {drill && (
+          <p className={`text-sm font-bold ${theme.metaText}`}>
+            {drill.title} ({drill.campusId})
+          </p>
+        )}
       </div>
 
-      <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-950">
-        {copy.title}
-      </h2>
-
-      {drill && (
-        <p className="text-sm font-bold text-slate-800">
-          {drill.title} • Campus: {drill.campusId} • Phase: {phase.toUpperCase()}
-        </p>
-      )}
-
-      <Card as="div" padding="compact" className="mx-auto max-w-xl text-left">
-        <p className="text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-1">
-          Immediate Safety Instructions
-        </p>
-        <p className="text-base font-semibold text-slate-950">
-          {copy.instructions}
-        </p>
-      </Card>
-
-      <Card
-        as="div"
-        padding="compact"
-        className="mx-auto max-w-xl space-y-3 bg-white/95"
+      {/* Physical Wall-Mounted 3-Step Safety Placard */}
+      <div
+        className={`relative mx-auto max-w-xl overflow-hidden rounded-xl text-left shadow-md ${theme.plaque}`}
       >
-        <p className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
-          Alert Cues — Visual &amp; Haptic Always Active
-        </p>
+        <div
+          className={`px-4 py-2 text-xs font-extrabold tracking-wider flex items-center justify-between ${theme.plaqueHeader}`}
+        >
+          <span className="hudyat-display">IMMEDIATE ACTION</span>
+          <span className="tabular-nums hudyat-tabular">3 STEPS</span>
+        </div>
 
+        <ol className="divide-y divide-[#E2E8F0]">
+          {steps.map((stepText, idx) => (
+            <li key={idx} className="flex items-center gap-3.5 px-4 py-3.5">
+              <span
+                aria-hidden="true"
+                className={`hudyat-display inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-base font-extrabold tabular-nums ${theme.stepBadge}`}
+              >
+                {idx + 1}
+              </span>
+              <span className="text-base font-bold leading-snug text-[#0F172A]">
+                {stepText}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      {/* Compact Alert Cue Controls (No technical status subtext) */}
+      <div
+        className={`relative mx-auto max-w-xl rounded-xl border p-3.5 space-y-3 ${theme.cueBar}`}
+      >
         {awaitingAudioUnlock && !soundMuted && audioSupported && alertActive && (
           <div
             role="status"
             aria-live="polite"
-            className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-xl border-2 border-amber-700 bg-amber-50 p-3 text-left"
+            className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-xl border-2 border-[#0B2545] bg-white p-3 text-left text-[#0F172A]"
           >
-            <p className="text-sm font-bold text-slate-950">
+            <p className="text-sm font-bold">
               Browser blocked automatic sound. Visual and haptic alerts are still active.
             </p>
-            <Button
-              variant="primary"
+            <button
+              type="button"
               onClick={onEnableAudio || onStopOrReplayAlert}
-              className="min-h-12 shrink-0"
+              className="inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0B2545] px-4 py-2 text-sm font-bold text-white hover:bg-[#133663] cursor-pointer"
             >
-              Tap to enable alert sound
-            </Button>
+              <HudyatIcon name="sound" className="h-4 w-4 shrink-0" />
+              <span>Tap to enable alert sound</span>
+            </button>
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3">
-          <Button
-            variant={alertActive ? 'danger' : 'secondary'}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5">
+          <button
+            type="button"
             onClick={onStopOrReplayAlert}
             disabled={
               !alertActive &&
               !vibrationSupported &&
               (!audioSupported || soundMuted)
             }
-            className="min-h-12"
+            className={`hudyat-display inline-flex min-h-12 min-w-12 flex-1 items-center justify-center gap-2 rounded-xl border-2 px-4 py-2.5 text-sm font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+              alertActive ? theme.cueActiveBtn : theme.cueBtn
+            }`}
           >
-            {alertActive ? 'Stop Alert / Silence' : 'Replay Alert Cues'}
-          </Button>
+            <HudyatIcon
+              name={alertActive ? 'mute' : 'sos-bell'}
+              className="h-4 w-4 shrink-0"
+            />
+            <span>
+              {alertActive ? 'Stop Alert / Silence' : 'Replay Alert Cues'}
+            </span>
+          </button>
 
-          <Button
-            variant={soundMuted ? 'primary' : 'secondary'}
+          <button
+            type="button"
             onClick={onToggleSoundMute}
             aria-pressed={soundMuted}
-            className="min-h-12"
+            className={`hudyat-display inline-flex min-h-12 min-w-12 flex-1 items-center justify-center gap-2 rounded-xl border-2 px-4 py-2.5 text-sm font-bold transition-colors cursor-pointer ${theme.cueBtn}`}
           >
-            {soundMuted ? 'Unmute Sound' : 'Mute Sound'}
-          </Button>
+            <HudyatIcon
+              name={soundMuted ? 'sound' : 'mute'}
+              className="h-4 w-4 shrink-0"
+            />
+            <span>{soundMuted ? 'Unmute Sound' : 'Mute Sound'}</span>
+          </button>
         </div>
-      </Card>
-    </Card>
+      </div>
+
+      {/* Single Unmistakable Thumb-Friendly Primary CTA */}
+      {onPrimaryAction && (
+        <div className="relative mx-auto max-w-xl pt-1">
+          <button
+            type="button"
+            onClick={onPrimaryAction}
+            className={`hudyat-display inline-flex min-h-14 w-full items-center justify-center gap-2.5 rounded-xl border-2 px-6 py-4 text-lg font-extrabold shadow-lg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 ${theme.primaryBtn}`}
+          >
+            <HudyatIcon
+              name={phase === DRILL_PHASES.EVACUATE ? 'qr' : 'check-circle'}
+              className="h-6 w-6 shrink-0"
+            />
+            <span>{primaryCtaLabel || 'Confirm Safety & Assembly Check-In'}</span>
+          </button>
+        </div>
+      )}
+    </section>
   );
 }

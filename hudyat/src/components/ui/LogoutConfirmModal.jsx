@@ -6,8 +6,7 @@ import {
 import Button from './Button.jsx';
 
 /**
- * Accessible logout confirmation dialog shared by the desktop sidebar,
- * mobile top header bar, and Settings page.
+ * Accessible logout confirmation dialog shared by the desktop sidebar and Settings page.
  * Supports Escape-key and backdrop dismissal and enforces >=48px touch targets.
  */
 export default function LogoutConfirmModal({
@@ -58,19 +57,19 @@ export default function LogoutConfirmModal({
       aria-describedby="logout-confirm-description"
       data-testid="logout-confirm-backdrop"
       onClick={handleBackdropClick}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B2545]/60 p-4 backdrop-blur-[2px]"
     >
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl space-y-5">
+      <div className="w-full max-w-md rounded-xl border border-[#E2E8F0] bg-white p-6 shadow-xl space-y-5">
         <div className="space-y-2">
           <h2
             id="logout-confirm-title"
-            className="text-xl font-extrabold text-slate-950"
+            className="text-xl font-bold text-[#0F172A]"
           >
             Confirm Log Out
           </h2>
           <p
             id="logout-confirm-description"
-            className="text-sm font-medium text-slate-700"
+            className="text-base sm:text-sm font-normal text-[#475569]"
           >
             {userEmail
               ? `Are you sure you want to log out of ${userEmail}? You will need to sign in again to access drill tools.`

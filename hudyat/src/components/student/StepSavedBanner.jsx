@@ -1,4 +1,5 @@
 import Card from '../ui/Card.jsx';
+import HudyatIcon from '../ui/HudyatIcon.jsx';
 import StatusBadge from '../ui/StatusBadge.jsx';
 
 /**
@@ -13,24 +14,32 @@ export default function StepSavedBanner({ saved }) {
       role="status"
       tone="success"
       padding="compact"
-      className="flex flex-wrap items-center justify-between gap-3"
+      className="border-2 border-[#15803D] flex flex-wrap items-center justify-between gap-3"
     >
-      <div>
-        <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-900">
-          SAFE ARRIVAL &amp; CHECK-IN RECORDED
-        </p>
-        <p className="text-base font-extrabold text-slate-950">
-          Status: {saved.status}
-          {saved.nodeId || saved.currentNodeId
-            ? ` • Assembly Area: ${saved.nodeId || saved.currentNodeId}`
-            : ' • Drop, Cover & Hold Confirmed'}
-        </p>
-        {saved.qrCode && (
-          <p className="mt-0.5 text-xs font-mono font-bold text-emerald-950">
-            Verified Code: {saved.qrCode} (
-            {saved.method === 'manual_code' ? 'Manual Code' : 'QR Scan'})
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden="true"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#15803D] text-white"
+        >
+          <HudyatIcon name="check-circle" className="h-6 w-6" />
+        </span>
+        <div>
+          <p className="text-xs font-bold text-[#15803D]">
+            Safe Arrival &amp; Check-In Recorded
           </p>
-        )}
+          <p className="text-base font-bold text-[#0F172A]">
+            Status: {saved.status}
+            {saved.nodeId || saved.currentNodeId
+              ? ` · Assembly Area: ${saved.nodeId || saved.currentNodeId}`
+              : ' · Drop, Cover & Hold Confirmed'}
+          </p>
+          {saved.qrCode && (
+            <p className="mt-0.5 text-xs font-mono font-semibold text-[#166534]">
+              Verified Code: {saved.qrCode} (
+              {saved.method === 'manual_code' ? 'Manual Code' : 'QR Scan'})
+            </p>
+          )}
+        </div>
       </div>
       <StatusBadge status="safe">
         {saved.verifiedQr ? 'CHECKED IN' : 'CONFIRMED'}

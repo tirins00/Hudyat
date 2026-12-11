@@ -24,45 +24,45 @@ import {
 
 const NODE_STYLE_BY_TYPE = Object.freeze({
   [NODE_TYPES.ROOM]: {
-    fill: '#0f172a',
-    stroke: '#0f172a',
-    text: '#ffffff',
+    fill: '#0B2545',
+    stroke: '#081C36',
+    text: '#FFFFFF',
     tag: 'RM',
   },
   [NODE_TYPES.CORRIDOR]: {
-    fill: '#334155',
-    stroke: '#0f172a',
-    text: '#ffffff',
+    fill: '#475569',
+    stroke: '#0F172A',
+    text: '#FFFFFF',
     tag: 'COR',
   },
   [NODE_TYPES.STAIR]: {
-    fill: '#92400e',
-    stroke: '#451a03',
-    text: '#ffffff',
+    fill: '#F59E0B',
+    stroke: '#B45309',
+    text: '#111827',
     tag: 'STR',
   },
   [NODE_TYPES.LIFT]: {
-    fill: '#991b1b',
-    stroke: '#450a0a',
-    text: '#ffffff',
+    fill: '#B91C1C',
+    stroke: '#7F1D1D',
+    text: '#FFFFFF',
     tag: 'LIFT',
   },
   [NODE_TYPES.EXIT]: {
-    fill: '#1e40af',
-    stroke: '#172554',
-    text: '#ffffff',
+    fill: '#0E7490',
+    stroke: '#0B5E75',
+    text: '#FFFFFF',
     tag: 'EXIT',
   },
   [NODE_TYPES.ASSEMBLY]: {
-    fill: '#065f46',
-    stroke: '#022c22',
-    text: '#ffffff',
+    fill: '#15803D',
+    stroke: '#14532D',
+    text: '#FFFFFF',
     tag: 'ASM',
   },
   [NODE_TYPES.COMMON]: {
-    fill: '#475569',
-    stroke: '#0f172a',
-    text: '#ffffff',
+    fill: '#64748B',
+    stroke: '#334155',
+    text: '#FFFFFF',
     tag: 'COM',
   },
 });
@@ -822,7 +822,7 @@ function CampusMapSvg({
 
   return (
     <div className="space-y-3">
-      <div className="relative overflow-hidden rounded-xl border-2 border-slate-900 bg-slate-50">
+      <div className="relative overflow-hidden rounded-xl border border-[#CBD5E1] bg-[#F8FAFC]">
         {enableZoomPan && (
           <MapZoomControls
             canZoomIn={viewport.zoom < MAX_ZOOM}
@@ -878,7 +878,7 @@ function CampusMapSvg({
               markerHeight="6"
               orient="auto-start-reverse"
             >
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#047857" />
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#15803D" />
             </marker>
           </defs>
 
@@ -999,7 +999,7 @@ function CampusMapSvg({
                   y1={seg.from.y}
                   x2={endX}
                   y2={endY}
-                  stroke="#047857"
+                  stroke="#15803D"
                   strokeWidth={6}
                   strokeLinecap="round"
                   markerEnd="url(#hudyat-route-arrow)"
@@ -1012,7 +1012,7 @@ function CampusMapSvg({
                       width={32}
                       height={22}
                       rx={6}
-                      fill="#065f46"
+                      fill="#15803D"
                       stroke="#ffffff"
                       strokeWidth={1.5}
                     />
@@ -1089,16 +1089,16 @@ function CampusMapSvg({
                     fill="none"
                     stroke={
                       isConnectSource
-                        ? '#7c3aed'
+                        ? '#0E7490'
                         : isDraggingThis
-                          ? '#2563eb'
+                          ? '#0E7490'
                           : isBlocked
-                            ? '#991b1b'
+                            ? '#B91C1C'
                             : isStart
-                              ? '#1d4ed8'
+                              ? '#0E7490'
                               : isSelected
-                                ? '#0f172a'
-                                : '#047857'
+                                ? '#0B2545'
+                                : '#15803D'
                     }
                     strokeWidth={3.5}
                     strokeDasharray={
@@ -1114,14 +1114,14 @@ function CampusMapSvg({
                     width={56}
                     height={40}
                     rx={10}
-                    fill={isBlocked ? '#991b1b' : style.fill}
+                    fill={isBlocked ? '#B91C1C' : style.fill}
                     stroke="#ffffff"
                     strokeWidth={2.5}
                   />
                 ) : (
                   <circle
                     r={radius}
-                    fill={isBlocked ? '#991b1b' : style.fill}
+                    fill={isBlocked ? '#B91C1C' : style.fill}
                     stroke="#ffffff"
                     strokeWidth={2.5}
                   />
@@ -1143,7 +1143,7 @@ function CampusMapSvg({
                   <g transform={`translate(${radius - 2}, ${-radius + 2})`}>
                     <circle
                       r={10}
-                      fill={isStart ? '#1d4ed8' : '#047857'}
+                      fill={isStart ? '#0E7490' : '#15803D'}
                       stroke="#ffffff"
                       strokeWidth={2}
                     />
@@ -1244,30 +1244,30 @@ function CampusMapSvg({
       {/* Accessible Map Legend */}
       <div
         aria-label="Map legend"
-        className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border-2 border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-900"
+        className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-xs font-semibold text-[#0F172A]"
       >
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-3 w-6 rounded bg-emerald-700" />
+          <span className="inline-block h-3 w-6 rounded bg-[#15803D]" />
           Evacuation Path
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-3.5 w-3.5 rounded-full bg-slate-950" />
+          <span className="inline-block h-3.5 w-3.5 rounded-full bg-[#0B2545]" />
           Room (RM)
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-3.5 w-3.5 rounded-full bg-amber-800" />
+          <span className="inline-block h-3.5 w-3.5 rounded-full bg-[#F59E0B] border border-[#B45309]" />
           Stairwell (STR)
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-3.5 w-3.5 rounded-full bg-blue-800" />
+          <span className="inline-block h-3.5 w-3.5 rounded-full bg-[#0E7490]" />
           Exit (EXIT)
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-3.5 w-5 rounded bg-emerald-800" />
+          <span className="inline-block h-3.5 w-5 rounded bg-[#15803D]" />
           Assembly (ASM)
         </span>
-        <span className="inline-flex items-center gap-1.5 text-red-900">
-          <span className="inline-block h-3.5 w-3.5 rounded-full bg-red-800" />
+        <span className="inline-flex items-center gap-1.5 text-[#B91C1C]">
+          <span className="inline-block h-3.5 w-3.5 rounded-full bg-[#B91C1C]" />
           Blocked / Lift (Excluded)
         </span>
       </div>
