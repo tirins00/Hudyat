@@ -3,7 +3,7 @@ import Card from '../ui/Card.jsx';
 import StatusBadge from '../ui/StatusBadge.jsx';
 
 /**
- * Compact active drill context banner displayed at the top of StepScreen.
+ * Compact active drill context strip displayed at the top of StepScreen.
  */
 export default function StepDrillBanner({ drill, expectedCampusId, phase }) {
   if (!drill) return null;
@@ -12,13 +12,15 @@ export default function StepDrillBanner({ drill, expectedCampusId, phase }) {
     phase === DRILL_PHASES.DCH || phase === DRILL_PHASES.EVACUATE;
 
   return (
-    <Card padding="compact">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold text-[#475569]">
-            Active Drill · Campus: {expectedCampusId}
+    <Card padding="none" className="px-3.5 py-2.5 sm:px-4 sm:py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold text-[#475569]">
+            Drill · {expectedCampusId}
           </p>
-          <p className="text-base font-bold text-[#0F172A]">{drill.title}</p>
+          <p className="text-sm sm:text-base font-bold text-[#0F172A] truncate">
+            {drill.title}
+          </p>
         </div>
         <StatusBadge status={phase || 'idle'} pulse={isLive}>
           Phase: {phase?.toUpperCase()}

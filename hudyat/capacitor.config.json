@@ -1,5 +1,9 @@
 {
   "appId": "edu.cit.hudyat",
   "appName": "Hudyat",
-  "webDir": "dist"
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#0B2545",
+    "adjustMarginsForEdgeToEdge": "force"
+  }
 }

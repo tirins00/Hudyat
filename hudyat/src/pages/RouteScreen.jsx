@@ -295,7 +295,7 @@ function RouteScreen() {
   return (
     <AppShell
       title="Evacuation Route"
-      subtitle="Indoor Dijkstra shortest safe path to your assembly area. Elevators (lifts) are always excluded."
+      subtitle="Shortest stair-only path to your nearest assembly area. Elevators are always excluded."
     >
       <PageStack gap="lg">
         {isUsingSample && (
