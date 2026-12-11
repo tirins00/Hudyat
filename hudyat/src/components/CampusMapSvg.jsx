@@ -16,6 +16,7 @@ import {
   exceedsDragThreshold,
   finishNodeDragSession,
   panViewportByScreenDelta,
+  pinchZoomViewport,
   resetViewport,
   updateNodeDragSession,
   zoomViewport,
@@ -67,6 +68,95 @@ const NODE_STYLE_BY_TYPE = Object.freeze({
 });
 
 /**
+ * Compact vertical floating zoom/reset control cluster anchored at the
+ * top-right corner of the map canvas. Stops pointer/click propagation so
+ * tapping controls never pans the map or selects nodes underneath.
+ */
+export function MapZoomControls({
+  canZoomIn = true,
+  canZoomOut = true,
+  canReset = false,
+  onZoomIn,
+  onZoomOut,
+  onReset,
+}) {
+  const stopEvent = (event) => {
+    event?.stopPropagation?.();
+  };
+
+  return (
+    <div
+      role="toolbar"
+      aria-label="Map zoom and pan controls"
+      onPointerDown={stopEvent}
+      onClick={stopEvent}
+      className="absolute top-3 right-3 z-10 flex flex-col bg-white/95 backdrop-blur-sm p-1 rounded-xl shadow-lg border border-slate-200/80"
+    >
+      <button
+        type="button"
+        aria-label="Zoom In"
+        title="Zoom In"
+        disabled={!canZoomIn}
+        onPointerDown={stopEvent}
+        onClick={(event) => {
+          event?.stopPropagation?.();
+          onZoomIn?.();
+        }}
+        className="inline-flex w-10 h-10 items-center justify-center rounded-lg text-lg font-extrabold leading-none text-slate-900 transition-colors hover:bg-slate-100 active:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+      >
+        +
+      </button>
+
+      <div aria-hidden="true" className="h-px bg-slate-200 mx-1" />
+
+      <button
+        type="button"
+        aria-label="Zoom Out"
+        title="Zoom Out"
+        disabled={!canZoomOut}
+        onPointerDown={stopEvent}
+        onClick={(event) => {
+          event?.stopPropagation?.();
+          onZoomOut?.();
+        }}
+        className="inline-flex w-10 h-10 items-center justify-center rounded-lg text-lg font-extrabold leading-none text-slate-900 transition-colors hover:bg-slate-100 active:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+      >
+        −
+      </button>
+
+      <div aria-hidden="true" className="h-px bg-slate-200 mx-1" />
+
+      <button
+        type="button"
+        aria-label="Reset View"
+        title="Reset View"
+        disabled={!canReset}
+        onPointerDown={stopEvent}
+        onClick={(event) => {
+          event?.stopPropagation?.();
+          onReset?.();
+        }}
+        className="inline-flex w-10 h-10 items-center justify-center rounded-lg text-slate-900 transition-colors hover:bg-slate-100 active:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.25"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="w-4 h-4"
+        >
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+          <path d="M3 3v5h5" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
+/**
  * Interactive, high-contrast indoor campus map SVG renderer.
  * Displays floor plans, nodes, edges (clearly marking excluded lifts & blocked
  * routes), overlays the active Dijkstra evacuation path, and supports optional
@@ -92,6 +182,8 @@ function CampusMapSvg({
   title = 'Campus Indoor Evacuation Map',
 }) {
   const svgRef = useRef(null);
+  const activePointersRef = useRef(new Map());
+  const pinchSessionRef = useRef(null);
   const dragSessionRef = useRef(null);
   const panSessionRef = useRef(null);
   const suppressNextClickRef = useRef(false);
@@ -323,6 +415,12 @@ function CampusMapSvg({
         curViewport.zoom + delta,
         anchor,
       );
+      latestViewRef.current = {
+        baseBounds: curBounds,
+        viewport: next,
+        activeViewBox: computeViewBox(curBounds, next),
+        viewScopeKey: curScope,
+      };
       setViewportState({ scopeKey: curScope, ...next });
     };
 
@@ -331,6 +429,13 @@ function CampusMapSvg({
       svgEl.removeEventListener('wheel', handleWheel);
     };
   }, [enableZoomPan]);
+
+  useEffect(() => {
+    activePointersRef.current.clear();
+    pinchSessionRef.current = null;
+    dragSessionRef.current = null;
+    panSessionRef.current = null;
+  }, [viewScopeKey]);
 
   // Directional polyline segments for the active route so arrowheads always
   // point in the exact evacuation travel direction.
@@ -354,71 +459,149 @@ function CampusMapSvg({
     return segments;
   }, [route, visibleNodeMap]);
 
+  function getCurrentViewportContext() {
+    const latest = latestViewRef.current;
+    if (latest.viewScopeKey === viewScopeKey) {
+      return {
+        viewport: latest.viewport,
+        viewBox: latest.activeViewBox,
+      };
+    }
+    return {
+      viewport: DEFAULT_VIEWPORT,
+      viewBox: computeViewBox(baseBounds, DEFAULT_VIEWPORT),
+    };
+  }
+
+  function applyViewport(nextViewport) {
+    const nextViewBox = computeViewBox(baseBounds, nextViewport);
+    latestViewRef.current = {
+      baseBounds,
+      viewport: nextViewport,
+      activeViewBox: nextViewBox,
+      viewScopeKey,
+    };
+    setViewportState({ scopeKey: viewScopeKey, ...nextViewport });
+  }
+
   function handleZoomBy(delta) {
-    setViewportState((prev) => {
-      const current =
-        prev.scopeKey === viewScopeKey ? prev : { ...DEFAULT_VIEWPORT };
-      const next = zoomViewport(baseBounds, current, current.zoom + delta);
-      return { scopeKey: viewScopeKey, ...next };
-    });
+    const { viewport: curViewport } = getCurrentViewportContext();
+    const next = zoomViewport(baseBounds, curViewport, curViewport.zoom + delta);
+    applyViewport(next);
   }
 
   function handleResetView() {
-    setViewportState({ scopeKey: viewScopeKey, ...resetViewport() });
+    applyViewport(resetViewport());
+  }
+
+  function startPinchSession(pointersMap) {
+    const entries = Array.from(pointersMap.entries());
+    if (entries.length < 2) {
+      pinchSessionRef.current = null;
+      return;
+    }
+    const [[id1, p1], [id2, p2]] = entries;
+    const { viewport: curViewport } = getCurrentViewportContext();
+    dragSessionRef.current = null;
+    setDragPreview(null);
+    panSessionRef.current = null;
+    setIsPanning(false);
+    pinchSessionRef.current = {
+      pointerIds: [id1, id2],
+      startViewport: { ...curViewport },
+      startP1: { clientX: p1.clientX, clientY: p1.clientY },
+      startP2: { clientX: p2.clientX, clientY: p2.clientY },
+    };
+    suppressNextClickRef.current = true;
+  }
+
+  function registerPointerDown(event, targetNode = null) {
+    if (!enableZoomPan && !(draggableNodes && targetNode && !onCanvasClick)) {
+      return;
+    }
+    if (
+      event.pointerType === 'mouse' &&
+      event.button !== undefined &&
+      event.button !== 0
+    ) {
+      return;
+    }
+    if (
+      event.pointerType !== 'mouse' &&
+      event.button !== undefined &&
+      event.button !== 0 &&
+      event.button !== -1
+    ) {
+      return;
+    }
+    const svgEl = svgRef.current;
+    if (!svgEl) {
+      return;
+    }
+
+    const pointers = activePointersRef.current;
+    if (pointers.size === 0) {
+      suppressNextClickRef.current = false;
+    }
+
+    pointers.set(event.pointerId, {
+      clientX: event.clientX,
+      clientY: event.clientY,
+    });
+
+    try {
+      svgEl.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Ignore synthetic/unsupported pointer capture errors
+    }
+
+    // 2+ active pointers -> switch immediately into pinch-zoom mode
+    if (enableZoomPan && pointers.size >= 2) {
+      if (!pinchSessionRef.current) {
+        startPinchSession(pointers);
+      }
+      return;
+    }
+
+    const { viewport: curViewport, viewBox: curViewBox } =
+      getCurrentViewportContext();
+
+    if (targetNode && draggableNodes && !onCanvasClick) {
+      const rect = svgEl.getBoundingClientRect();
+      dragSessionRef.current = createNodeDragSession({
+        node: targetNode,
+        pointerId: event.pointerId,
+        clientX: event.clientX,
+        clientY: event.clientY,
+        rect,
+        viewBox: curViewBox,
+      });
+      return;
+    }
+
+    if (enableZoomPan && !onCanvasClick) {
+      panSessionRef.current = {
+        pointerId: event.pointerId,
+        startClientX: event.clientX,
+        startClientY: event.clientY,
+        startViewport: { ...curViewport },
+        startViewBox: { ...curViewBox },
+        moved: false,
+        tapNode: targetNode,
+      };
+    }
   }
 
   function handleSvgPointerDown(event) {
-    if (!enableZoomPan || onCanvasClick) {
-      return;
-    }
-    if (event.button !== undefined && event.button !== 0) {
-      return;
-    }
-    const svgEl = svgRef.current;
-    if (!svgEl) {
-      return;
-    }
-    panSessionRef.current = {
-      pointerId: event.pointerId,
-      startClientX: event.clientX,
-      startClientY: event.clientY,
-      startViewport: { ...viewport },
-      startViewBox: { ...activeViewBox },
-      moved: false,
-    };
-    try {
-      svgEl.setPointerCapture?.(event.pointerId);
-    } catch {
-      // Ignore synthetic/unsupported pointer capture errors
-    }
+    registerPointerDown(event, null);
   }
 
   function handleNodePointerDown(event, node) {
-    if (!draggableNodes || onCanvasClick) {
-      return;
-    }
-    if (event.button !== undefined && event.button !== 0) {
+    if (!enableZoomPan && (!draggableNodes || onCanvasClick)) {
       return;
     }
     event.stopPropagation();
-    const svgEl = svgRef.current;
-    if (!svgEl) {
-      return;
-    }
-    const rect = svgEl.getBoundingClientRect();
-    dragSessionRef.current = createNodeDragSession({
-      node,
-      pointerId: event.pointerId,
-      clientX: event.clientX,
-      clientY: event.clientY,
-      rect,
-      viewBox: activeViewBox,
-    });
-    try {
-      svgEl.setPointerCapture?.(event.pointerId);
-    } catch {
-      // Ignore synthetic/unsupported pointer capture errors
-    }
+    registerPointerDown(event, node);
   }
 
   function handleSvgPointerMove(event) {
@@ -427,14 +610,44 @@ function CampusMapSvg({
       return;
     }
 
+    const pointers = activePointersRef.current;
+    if (pointers.has(event.pointerId)) {
+      pointers.set(event.pointerId, {
+        clientX: event.clientX,
+        clientY: event.clientY,
+      });
+    }
+
+    const pinchSession = pinchSessionRef.current;
+    if (enableZoomPan && pinchSession) {
+      const [id1, id2] = pinchSession.pointerIds;
+      const nextP1 = pointers.get(id1);
+      const nextP2 = pointers.get(id2);
+      if (nextP1 && nextP2) {
+        const rect = svgEl.getBoundingClientRect();
+        const next = pinchZoomViewport(
+          pinchSession.startViewport,
+          pinchSession.startP1,
+          pinchSession.startP2,
+          nextP1,
+          nextP2,
+          rect,
+          baseBounds,
+        );
+        applyViewport(next);
+      }
+      return;
+    }
+
     const dragSession = dragSessionRef.current;
     if (dragSession && dragSession.pointerId === event.pointerId) {
       const rect = svgEl.getBoundingClientRect();
+      const { viewBox: curViewBox } = getCurrentViewportContext();
       const updated = updateNodeDragSession(dragSession, {
         clientX: event.clientX,
         clientY: event.clientY,
         rect,
-        viewBox: activeViewBox,
+        viewBox: curViewBox,
         baseBounds,
       });
       dragSessionRef.current = updated;
@@ -471,53 +684,105 @@ function CampusMapSvg({
         event.clientX - panSession.startClientX,
         event.clientY - panSession.startClientY,
       );
-      setViewportState({ scopeKey: viewScopeKey, ...next });
+      applyViewport(next);
     }
   }
 
-  function handleSvgPointerUp(event) {
+  function endPointer(event, { allowCommit }) {
     const svgEl = svgRef.current;
-    const dragSession = dragSessionRef.current;
-    if (dragSession && dragSession.pointerId === event.pointerId) {
-      dragSessionRef.current = null;
-      setDragPreview(null);
+    const pointerId = event.pointerId;
+    const pointers = activePointersRef.current;
+    const hadPointer = pointers.has(pointerId);
+    const hasMatchingDrag = dragSessionRef.current?.pointerId === pointerId;
+    const hasMatchingPan = panSessionRef.current?.pointerId === pointerId;
+    const hasPinch = Boolean(pinchSessionRef.current);
+
+    if (!hadPointer && !hasMatchingDrag && !hasMatchingPan && !hasPinch) {
+      return;
+    }
+
+    pointers.delete(pointerId);
+
+    if (allowCommit) {
       try {
-        svgEl?.releasePointerCapture?.(event.pointerId);
+        svgEl?.releasePointerCapture?.(pointerId);
       } catch {
         // Ignore release errors
       }
+    }
+
+    if (pinchSessionRef.current) {
+      const [id1, id2] = pinchSessionRef.current.pointerIds;
+      const wasPinchPointer = pointerId === id1 || pointerId === id2;
+      if (pointers.size >= 2) {
+        if (wasPinchPointer) {
+          startPinchSession(pointers);
+        }
+        return;
+      }
+
+      // Transition 2 -> 1 (or 2 -> 0) pointer without jumping
+      pinchSessionRef.current = null;
       suppressNextClickRef.current = true;
-      finishNodeDragSession(dragSession, {
-        onNodePositionCommit,
-        onNodeClick,
-      });
+
+      if (pointers.size === 1 && enableZoomPan && !onCanvasClick) {
+        const [[remainingId, remainingPoint]] = Array.from(pointers.entries());
+        const { viewport: curViewport, viewBox: curViewBox } =
+          getCurrentViewportContext();
+        panSessionRef.current = {
+          pointerId: remainingId,
+          startClientX: remainingPoint.clientX,
+          startClientY: remainingPoint.clientY,
+          startViewport: { ...curViewport },
+          startViewBox: { ...curViewBox },
+          moved: true,
+          tapNode: null,
+        };
+        setIsPanning(true);
+      } else {
+        panSessionRef.current = null;
+        setIsPanning(false);
+      }
+      return;
+    }
+
+    const dragSession = dragSessionRef.current;
+    if (dragSession && dragSession.pointerId === pointerId) {
+      dragSessionRef.current = null;
+      setDragPreview(null);
+      if (allowCommit) {
+        suppressNextClickRef.current = true;
+        finishNodeDragSession(dragSession, {
+          onNodePositionCommit,
+          onNodeClick,
+        });
+      }
       return;
     }
 
     const panSession = panSessionRef.current;
-    if (panSession && panSession.pointerId === event.pointerId) {
+    if (panSession && panSession.pointerId === pointerId) {
       panSessionRef.current = null;
       setIsPanning(false);
-      try {
-        svgEl?.releasePointerCapture?.(event.pointerId);
-      } catch {
-        // Ignore release errors
-      }
       if (panSession.moved) {
         suppressNextClickRef.current = true;
+      } else if (allowCommit && panSession.tapNode && onNodeClick) {
+        suppressNextClickRef.current = true;
+        onNodeClick(panSession.tapNode);
       }
     }
   }
 
+  function handleSvgPointerUp(event) {
+    endPointer(event, { allowCommit: true });
+  }
+
   function handleSvgPointerCancel(event) {
-    if (dragSessionRef.current?.pointerId === event.pointerId) {
-      dragSessionRef.current = null;
-      setDragPreview(null);
-    }
-    if (panSessionRef.current?.pointerId === event.pointerId) {
-      panSessionRef.current = null;
-      setIsPanning(false);
-    }
+    endPointer(event, { allowCommit: false });
+  }
+
+  function handleSvgLostPointerCapture(event) {
+    endPointer(event, { allowCommit: false });
   }
 
   function handleSvgClick(event) {
@@ -546,7 +811,6 @@ function CampusMapSvg({
     viewport.zoom !== DEFAULT_VIEWPORT.zoom ||
     viewport.panX !== 0 ||
     viewport.panY !== 0;
-  const zoomPercent = Math.round(viewport.zoom * 100);
 
   const svgCursorClass = onCanvasClick
     ? 'cursor-crosshair'
@@ -558,66 +822,28 @@ function CampusMapSvg({
 
   return (
     <div className="space-y-3">
-      {enableZoomPan && (
-        <div
-          role="toolbar"
-          aria-label="Map zoom and pan controls"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              aria-label="Zoom out map"
-              disabled={viewport.zoom <= MIN_ZOOM}
-              onClick={() => handleZoomBy(-ZOOM_STEP)}
-              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-slate-300 bg-white px-3 text-sm font-extrabold text-slate-950 transition-colors hover:bg-slate-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
-            >
-              Zoom Out
-            </button>
+      <div className="relative overflow-hidden rounded-xl border-2 border-slate-900 bg-slate-50">
+        {enableZoomPan && (
+          <MapZoomControls
+            canZoomIn={viewport.zoom < MAX_ZOOM}
+            canZoomOut={viewport.zoom > MIN_ZOOM}
+            canReset={isViewModified}
+            onZoomIn={() => handleZoomBy(ZOOM_STEP)}
+            onZoomOut={() => handleZoomBy(-ZOOM_STEP)}
+            onReset={handleResetView}
+          />
+        )}
 
-            <span
-              aria-live="polite"
-              aria-label={`Map zoom ${zoomPercent} percent`}
-              className="inline-flex min-h-12 min-w-16 items-center justify-center rounded-xl border border-slate-300 bg-white px-3 text-sm font-extrabold tabular-nums text-slate-950"
-            >
-              {zoomPercent}%
-            </span>
-
-            <button
-              type="button"
-              aria-label="Zoom in map"
-              disabled={viewport.zoom >= MAX_ZOOM}
-              onClick={() => handleZoomBy(ZOOM_STEP)}
-              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-slate-300 bg-white px-3 text-sm font-extrabold text-slate-950 transition-colors hover:bg-slate-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
-            >
-              Zoom In
-            </button>
-
-            <button
-              type="button"
-              aria-label="Reset map zoom and pan"
-              disabled={!isViewModified}
-              onClick={handleResetView}
-              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-slate-300 bg-white px-3 text-sm font-extrabold text-slate-950 transition-colors hover:bg-slate-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
-            >
-              Reset View
-            </button>
-          </div>
-
-          <p className="text-xs font-bold text-slate-700">
-            {draggableNodes
-              ? 'Drag nodes to move · Drag background to pan · Scroll to zoom'
-              : 'Drag background to pan · Scroll to zoom'}
-          </p>
-        </div>
-      )}
-
-      <div className="overflow-hidden rounded-xl border-2 border-slate-900 bg-slate-50">
         <svg
           ref={svgRef}
           role="img"
           aria-label={title}
           viewBox={`${activeViewBox.minX} ${activeViewBox.minY} ${activeViewBox.width} ${activeViewBox.height}`}
+          style={
+            enableZoomPan || draggableNodes
+              ? { touchAction: 'none' }
+              : undefined
+          }
           className={`w-full h-auto max-h-[540px] block select-none ${
             enableZoomPan || draggableNodes ? 'touch-none' : ''
           } ${svgCursorClass}`}
@@ -625,6 +851,7 @@ function CampusMapSvg({
           onPointerMove={handleSvgPointerMove}
           onPointerUp={handleSvgPointerUp}
           onPointerCancel={handleSvgPointerCancel}
+          onLostPointerCapture={handleSvgLostPointerCapture}
           onClick={handleSvgClick}
         >
           <title>{title}</title>
@@ -844,7 +1071,7 @@ function CampusMapSvg({
                     event.stopPropagation();
                     return;
                   }
-                  if (onNodeClick && !draggableNodes) {
+                  if (onNodeClick && !draggableNodes && !onCanvasClick) {
                     event.stopPropagation();
                     onNodeClick(node);
                   }
