@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import CampusMapSvg from '../src/components/CampusMapSvg.jsx';
 import CampusBuildingsTab from '../src/components/admin/CampusBuildingsTab.jsx';
 import CampusGraphEditors from '../src/components/admin/CampusGraphEditors.jsx';
+import CampusGraphInventory from '../src/components/admin/CampusGraphInventory.jsx';
 import CampusGraphPreviewCard from '../src/components/admin/CampusGraphPreviewCard.jsx';
 import CampusOverviewTab from '../src/components/admin/CampusOverviewTab.jsx';
 import CampusSetupTabs from '../src/components/admin/CampusSetupTabs.jsx';
@@ -905,6 +906,70 @@ describe('Multi-building Evacuation Route & Campus Setup refactor', () => {
       expect(overviewHtml).not.toContain('GLE 202 Unrelated');
       expect(overviewHtml).not.toContain('GLE 105 Unrelated');
       expect(overviewHtml).not.toContain('NGE 201');
+    });
+
+    it('renders node-type filter pills, highlights selected node incident edges + weights, and filters Map Nodes inventory by type', () => {
+      const previewHtml = renderToStaticMarkup(
+        createElement(CampusGraphPreviewCard, {
+          isAdmin: true,
+          buildings: MULTI_BUILDING_DATA.buildings,
+          mapNodes: MULTI_BUILDING_DATA.mapNodes,
+          mapEdges: MULTI_BUILDING_DATA.mapEdges,
+          floorPlans: MULTI_BUILDING_DATA.floorPlans,
+          selectedBuilding: 'GLE',
+          onSelectedBuildingChange: () => {},
+          floors: [2, 1],
+          selectedFloor: '2',
+          onSelectedFloorChange: () => {},
+          activeNodeTypeFilter: 'room',
+          onNodeTypeFilterChange: () => {},
+          selectedNodeId: 'GLE-201',
+          onSelectNode: () => {},
+          onClearSelectedNode: () => {},
+          testStartNodeId: '',
+          onTestStartNodeChange: () => {},
+          testBlockedIds: [],
+          onToggleTestBlocked: () => {},
+          onClearTestBlocked: () => {},
+          pickCoordsOnMap: false,
+          onTogglePickCoords: () => {},
+          onCanvasPickCoords: () => {},
+          previewRoute: null,
+        }),
+      );
+
+      // Node type filter pills
+      expect(previewHtml).toContain('aria-label="Filter map nodes by type"');
+      expect(previewHtml).toContain('All Types');
+      expect(previewHtml).toContain('Hallway');
+      expect(previewHtml).toContain('Stairs');
+      expect(previewHtml).toContain('Lift');
+
+      // Selected node inspector & incident edge highlight with weight
+      expect(previewHtml).toContain('aria-label="Selected map node details"');
+      expect(previewHtml).toContain('Incident Edges (1):');
+      expect(previewHtml).toContain('GLE-COR-2');
+      expect(previewHtml).toContain('w:8');
+      expect(previewHtml).toContain('data-incident-edge="true"');
+
+      // Inventory table filters by node type and shows color-coded type badges
+      const invHtml = renderToStaticMarkup(
+        createElement(CampusGraphInventory, {
+          isAdmin: true,
+          mapNodes: MULTI_BUILDING_DATA.mapNodes,
+          mapEdges: MULTI_BUILDING_DATA.mapEdges,
+          selectedNodeId: 'GLE-201',
+          activeNodeTypeFilter: 'stairs',
+          onEditNode: () => {},
+          onDeleteNode: () => {},
+          onEditEdge: () => {},
+          onDeleteEdge: () => {},
+        }),
+      );
+      expect(invHtml).toContain('Map Nodes (2 of 10)');
+      expect(invHtml).toContain('GLE-STAIR-A');
+      expect(invHtml).toContain('NGE-STAIR-1');
+      expect(invHtml).not.toContain('GLE-201</p>');
     });
   });
 });

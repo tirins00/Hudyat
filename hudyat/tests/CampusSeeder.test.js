@@ -5,6 +5,7 @@ import {
   validateCampusSeed,
 } from '../src/services/CampusSeeder.js';
 import { parseQrPayload } from '../src/services/QrCodeParser.js';
+import { auditCampusRoutes } from '../src/services/RouteService.js';
 
 function cloneSeedData() {
   return {
@@ -28,17 +29,23 @@ describe('CampusSeeder', () => {
     expect(CIT_U_SEED_DATA.policy.maxFlashHz).toBeLessThan(3);
   });
 
-  it('includes NGE-301, NGE-302, and ASM-QUAD with valid QR payloads and evacuation reachability', () => {
+  it('includes NGE-301, NGE-302, NGE-303, NGE-304, and ASM-QUAD with valid QR payloads and 4/4 evacuation reachability', () => {
     const nodesById = new Map(
       CIT_U_SEED_DATA.mapNodes.map((node) => [node.id, node]),
     );
 
     const room301 = nodesById.get('NGE-301');
     const room302 = nodesById.get('NGE-302');
+    const room303 = nodesById.get('NGE-303');
+    const room304 = nodesById.get('NGE-304');
     const assemblyQuad = nodesById.get('ASM-QUAD');
 
     expect(room301).toBeDefined();
     expect(room302).toBeDefined();
+    expect(room303).toBeDefined();
+    expect(room304).toBeDefined();
+    expect(room304.type).toBe(NODE_TYPES.ROOM);
+    expect(room304.floor).toBe(3);
     expect(assemblyQuad).toBeDefined();
     expect(assemblyQuad.type).toBe(NODE_TYPES.ASSEMBLY);
 
@@ -55,7 +62,7 @@ describe('CampusSeeder', () => {
       });
     }
 
-    // Verify direct BFS path from NGE-301 and NGE-302 to ASM-QUAD (excluding lift edges)
+    // Verify direct BFS path from all 4 scheduled rooms to ASM-QUAD (excluding lift edges)
     const adjacency = new Map();
     for (const node of CIT_U_SEED_DATA.mapNodes) {
       adjacency.set(node.id, []);
@@ -86,6 +93,16 @@ describe('CampusSeeder', () => {
 
     expect(canReach('NGE-301', 'ASM-QUAD')).toBe(true);
     expect(canReach('NGE-302', 'ASM-QUAD')).toBe(true);
+    expect(canReach('NGE-303', 'ASM-QUAD')).toBe(true);
+    expect(canReach('NGE-304', 'ASM-QUAD')).toBe(true);
+
+    const routeAudit = auditCampusRoutes({
+      mapNodes: CIT_U_SEED_DATA.mapNodes,
+      mapEdges: CIT_U_SEED_DATA.mapEdges,
+    });
+    expect(routeAudit.reachableRooms).toBe(4);
+    expect(routeAudit.totalRooms).toBe(4);
+    expect(routeAudit.unreachableRoomIds).toEqual([]);
   });
 
   it('catches broken edges referencing unknown node IDs', () => {

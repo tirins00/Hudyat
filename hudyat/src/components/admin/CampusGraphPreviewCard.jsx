@@ -1,13 +1,21 @@
+import { useMemo } from 'react';
 import { NODE_TYPES } from '../../types/models.js';
+import { filterVisibleMapNodes } from '../../utils/campusMapFilters.js';
 import CampusMapSvg from '../CampusMapSvg.jsx';
+import {
+  NODE_TYPE_FILTER_OPTIONS,
+  NODE_VISUAL_CONFIG,
+  normalizeVisualNodeType,
+} from '../mapNodeStyles.js';
 import Button from '../ui/Button.jsx';
 import Card from '../ui/Card.jsx';
 import ErrorBanner from '../ui/ErrorBanner.jsx';
 import StatusBanner from '../ui/StatusBanner.jsx';
 
 /**
- * Interactive single-building / single-floor indoor graph preview, visual
- * Connect Nodes mode, drag-and-drop node repositioning, and Dijkstra test card.
+ * Interactive single-building / single-floor indoor graph preview, node type
+ * filter pills, selected-node incident-edge inspector, visual Connect Nodes
+ * mode, drag-and-drop node repositioning, and Dijkstra test card.
  */
 export default function CampusGraphPreviewCard({
   isAdmin,
@@ -20,6 +28,11 @@ export default function CampusGraphPreviewCard({
   floors = [],
   selectedFloor = '1',
   onSelectedFloorChange,
+  activeNodeTypeFilter = 'all',
+  onNodeTypeFilterChange,
+  selectedNodeId = '',
+  onSelectNode,
+  onClearSelectedNode,
   testStartNodeId,
   onTestStartNodeChange,
   testBlockedIds,
@@ -35,6 +48,55 @@ export default function CampusGraphPreviewCard({
   onNodePositionCommit,
   previewRoute,
 }) {
+  const floorVisibleNodes = useMemo(
+    () =>
+      filterVisibleMapNodes(mapNodes, {
+        selectedBuilding,
+        selectedFloor,
+        route: previewRoute,
+      }),
+    [mapNodes, selectedBuilding, selectedFloor, previewRoute],
+  );
+
+  const typeCounts = useMemo(() => {
+    const counts = {
+      all: floorVisibleNodes.length,
+      room: 0,
+      hallway: 0,
+      stairs: 0,
+      exit: 0,
+      assembly: 0,
+      lift: 0,
+    };
+    for (let i = 0; i < floorVisibleNodes.length; i += 1) {
+      const vt = normalizeVisualNodeType(floorVisibleNodes[i].type);
+      counts[vt] = (counts[vt] || 0) + 1;
+    }
+    return counts;
+  }, [floorVisibleNodes]);
+
+  const selectedNode = useMemo(
+    () =>
+      selectedNodeId
+        ? mapNodes.find((n) => n.id === selectedNodeId) || null
+        : null,
+    [mapNodes, selectedNodeId],
+  );
+
+  const selectedIncidentEdges = useMemo(() => {
+    if (!selectedNode) return [];
+    return mapEdges.filter(
+      (edge) =>
+        edge.fromNodeId === selectedNode.id ||
+        edge.toNodeId === selectedNode.id,
+    );
+  }, [mapEdges, selectedNode]);
+
+  const selectedVisualConfig = selectedNode
+    ? NODE_VISUAL_CONFIG[normalizeVisualNodeType(selectedNode.type)] ||
+      NODE_VISUAL_CONFIG.hallway
+    : null;
+
   const helperSubtitle = connectMode
     ? connectSourceNodeId
       ? `Connecting from ${connectSourceNodeId} — click a target node to create an edge.`
@@ -42,7 +104,7 @@ export default function CampusGraphPreviewCard({
     : pickCoordsOnMap
       ? 'Click anywhere on the map canvas to populate (x, y) coordinates in the Node form below.'
       : isAdmin
-        ? 'Drag nodes to reposition them on the floor plan, toggle Connect Nodes to link nodes visually, or click a node to test routing.'
+        ? 'Drag nodes to reposition them on the floor plan, click a node to edit & highlight its incident edges, or toggle Connect Nodes to link nodes visually.'
         : 'Select a test start node or click a node on the map to verify shortest evacuation routing.';
 
   return (
@@ -134,6 +196,48 @@ export default function CampusGraphPreviewCard({
         </div>
       </div>
 
+      {onNodeTypeFilterChange && (
+        <div
+          role="group"
+          aria-label="Filter map nodes by type"
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          {NODE_TYPE_FILTER_OPTIONS.map((opt) => {
+            const isActive = activeNodeTypeFilter === opt.id;
+            const count = typeCounts[opt.id] ?? 0;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => onNodeTypeFilterChange(opt.id)}
+                className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-1 ${
+                  isActive
+                    ? 'border-navy bg-navy text-white shadow-sm'
+                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-2.5 w-2.5 rounded-full"
+                  style={{
+                    backgroundColor: isActive ? '#ffffff' : opt.dotColor,
+                  }}
+                />
+                <span>{opt.label}</span>
+                <span
+                  className={`tabular-nums hudyat-tabular text-[11px] ${
+                    isActive ? 'text-white/80' : 'text-slate-500'
+                  }`}
+                >
+                  ({count})
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {connectMode && (
         <StatusBanner
           tone="info"
@@ -161,8 +265,10 @@ export default function CampusGraphPreviewCard({
         floorPlans={floorPlans}
         selectedBuilding={selectedBuilding}
         selectedFloor={selectedFloor}
+        activeNodeTypeFilter={activeNodeTypeFilter}
         route={previewRoute}
         startNodeId={testStartNodeId}
+        selectedNodeId={selectedNodeId}
         connectSourceNodeId={connectMode ? connectSourceNodeId : ''}
         blockedNodeIds={testBlockedIds}
         enableZoomPan
@@ -172,6 +278,10 @@ export default function CampusGraphPreviewCard({
           if (pickCoordsOnMap) return;
           if (connectMode) {
             onConnectNodeClick?.(node);
+            return;
+          }
+          if (onSelectNode) {
+            onSelectNode(node);
             return;
           }
           if (
@@ -187,6 +297,109 @@ export default function CampusGraphPreviewCard({
           pickCoordsOnMap && !connectMode ? onCanvasPickCoords : undefined
         }
       />
+
+      {selectedNode && selectedVisualConfig && (
+        <div
+          aria-label="Selected map node details"
+          className="rounded-xl border border-signal/40 bg-signal-wash/60 px-4 py-3 space-y-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span
+                className="inline-flex items-center rounded-md px-2 py-0.5 font-bold text-white"
+                style={{ backgroundColor: selectedVisualConfig.fill }}
+              >
+                {selectedVisualConfig.label}
+              </span>
+              <span className="font-mono font-bold text-slate-900">
+                {selectedNode.id}
+              </span>
+              <span className="font-semibold text-slate-700">
+                {selectedNode.label}
+              </span>
+              <span className="font-mono text-slate-600 tabular-nums hudyat-tabular">
+                Floor {selectedNode.floor} · ({selectedNode.x}, {selectedNode.y})
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {selectedNode.type !== NODE_TYPES.LIFT && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onTestStartNodeChange(selectedNode.id)}
+                >
+                  Test Route From Here
+                </Button>
+              )}
+              {(selectedNode.type === NODE_TYPES.STAIR ||
+                selectedNode.type === NODE_TYPES.EXIT ||
+                selectedNode.type === NODE_TYPES.CORRIDOR) && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onToggleTestBlocked(selectedNode.id)}
+                >
+                  {testBlockedIds.includes(selectedNode.id)
+                    ? 'Unblock Node'
+                    : 'Simulate Block'}
+                </Button>
+              )}
+              {onClearSelectedNode && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={onClearSelectedNode}
+                >
+                  Clear Selection
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="font-semibold text-slate-700">
+              Incident Edges ({selectedIncidentEdges.length}):
+            </span>
+            {selectedIncidentEdges.length === 0 ? (
+              <span className="text-slate-600">
+                No edges connected yet — use Connect Nodes or Add Map Edge below.
+              </span>
+            ) : (
+              selectedIncidentEdges.map((edge) => {
+                const otherNodeId =
+                  edge.fromNodeId === selectedNode.id
+                    ? edge.toNodeId
+                    : edge.fromNodeId;
+                return (
+                  <span
+                    key={edge.id}
+                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                      edge.isLift || edge.isBlocked
+                        ? 'border-red-300 bg-red-50 text-red-900'
+                        : 'border-signal/40 bg-white text-slate-800'
+                    }`}
+                  >
+                    <span>
+                      {edge.bidirectional === false &&
+                      edge.fromNodeId === selectedNode.id
+                        ? '→'
+                        : '↔'}{' '}
+                      {otherNodeId}
+                    </span>
+                    <span className="text-signal font-bold">
+                      w:{edge.weight}
+                    </span>
+                    {edge.isLift && <span>(LIFT)</span>}
+                    {edge.isStair && <span>(STAIR)</span>}
+                    {edge.isBlocked && <span>(BLK)</span>}
+                  </span>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
 
       {testBlockedIds.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-red-950">

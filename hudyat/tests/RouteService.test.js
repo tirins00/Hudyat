@@ -364,11 +364,13 @@ describe('RouteService (Dijkstra Evacuation Routing)', () => {
       mapEdges: CIT_U_SEED_DATA.mapEdges,
     });
 
-    expect(audit.totalRooms).toBe(2);
-    expect(audit.reachableRooms).toBe(2);
+    expect(audit.totalRooms).toBe(4);
+    expect(audit.reachableRooms).toBe(4);
     expect(audit.unreachableRoomIds).toEqual([]);
     expect(audit.routesByRoomId['NGE-301'].totalWeight).toBe(68);
     expect(audit.routesByRoomId['NGE-302'].totalWeight).toBe(68);
+    expect(audit.routesByRoomId['NGE-303'].totalWeight).toBe(68);
+    expect(audit.routesByRoomId['NGE-304'].totalWeight).toBe(68);
   });
 
   it('formats empty node lists cleanly in formatRouteSteps', () => {

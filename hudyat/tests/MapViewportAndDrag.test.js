@@ -598,4 +598,92 @@ describe('Node Drag-and-Drop & Zoom/Pan Controls', () => {
     expect(fullScreenHtml).toContain('touch-none');
     expect(fullScreenHtml).toContain('h-full');
   });
+
+  it('visually differentiates Dijkstra node shapes, hides idle hallway labels, renders a single destination polyline arrow, and displays the Node Legend pill bar', () => {
+    const richNodes = [
+      { id: 'NGE-301', buildingId: 'NGE', floor: 3, label: 'NGE-301', type: NODE_TYPES.ROOM, x: 80, y: 80 },
+      { id: 'NGE-304', buildingId: 'NGE', floor: 3, label: 'NGE-304', type: NODE_TYPES.ROOM, x: 320, y: 80 },
+      { id: 'NGE-COR-3', buildingId: 'NGE', floor: 3, label: '3F Hallway Bend', type: NODE_TYPES.CORRIDOR, x: 200, y: 160 },
+      { id: 'NGE-STAIR-W', buildingId: 'NGE', floor: 3, label: 'West Stairs', type: NODE_TYPES.STAIR, x: 100, y: 240 },
+      { id: 'NGE-LIFT-1', buildingId: 'NGE', floor: 3, label: 'Main Elevator', type: NODE_TYPES.LIFT, x: 300, y: 240 },
+      { id: 'NGE-EXIT-1', buildingId: 'NGE', floor: 3, label: 'Main Exit', type: NODE_TYPES.EXIT, x: 150, y: 340 },
+      { id: 'ASM-QUAD', buildingId: null, floor: 3, label: 'Quad Assembly', type: NODE_TYPES.ASSEMBLY, x: 200, y: 440 },
+    ];
+    const richEdges = [
+      { id: 'e1', fromNodeId: 'NGE-301', toNodeId: 'NGE-COR-3', weight: 8, isLift: false, isStair: false, bidirectional: true },
+      { id: 'e2', fromNodeId: 'NGE-COR-3', toNodeId: 'NGE-STAIR-W', weight: 10, isLift: false, isStair: false, bidirectional: true },
+      { id: 'e3', fromNodeId: 'NGE-STAIR-W', toNodeId: 'NGE-EXIT-1', weight: 15, isLift: false, isStair: true, bidirectional: true },
+      { id: 'e4', fromNodeId: 'NGE-EXIT-1', toNodeId: 'ASM-QUAD', weight: 12, isLift: false, isStair: false, bidirectional: true },
+      { id: 'e-lift', fromNodeId: 'NGE-COR-3', toNodeId: 'NGE-LIFT-1', weight: 4, isLift: true, isStair: false, bidirectional: true },
+    ];
+    const activeRoute = {
+      reachable: true,
+      nodeIds: ['NGE-301', 'NGE-COR-3', 'NGE-STAIR-W', 'NGE-EXIT-1', 'ASM-QUAD'],
+      edgeIds: ['e1', 'e2', 'e3', 'e4'],
+      totalWeight: 45,
+    };
+
+    const routeSvgHtml = renderToStaticMarkup(
+      createElement(CampusMapSvg, {
+        mapNodes: richNodes,
+        mapEdges: richEdges,
+        selectedBuilding: 'NGE',
+        selectedFloor: '3',
+        route: activeRoute,
+        startNodeId: 'NGE-301',
+        enableZoomPan: true,
+        draggableNodes: false,
+      }),
+    );
+
+    // Distinct visual node shapes & brand colors
+    expect(routeSvgHtml).toContain('data-node-shape="room"');
+    expect(routeSvgHtml).toContain('#1e3a8a');
+    expect(routeSvgHtml).toContain('data-node-shape="hallway"');
+    expect(routeSvgHtml).toContain('#64748b');
+    expect(routeSvgHtml).toContain('data-node-shape="stairs"');
+    expect(routeSvgHtml).toContain('#d97706');
+    expect(routeSvgHtml).toContain('data-node-shape="lift"');
+    expect(routeSvgHtml).toContain('#dc2626');
+    expect(routeSvgHtml).toContain('data-node-shape="exit"');
+    expect(routeSvgHtml).toContain('#0d9488');
+    expect(routeSvgHtml).toContain('data-node-shape="assembly"');
+    expect(routeSvgHtml).toContain('#16a34a');
+
+    // Unselected hallway dot omits floating label pill to avoid clutter
+    expect(routeSvgHtml).not.toContain('3F Hallway Bend');
+
+    // Selecting the hallway node expands and reveals its label pill
+    const selectedHallwayHtml = renderToStaticMarkup(
+      createElement(CampusMapSvg, {
+        mapNodes: richNodes,
+        mapEdges: richEdges,
+        selectedBuilding: 'NGE',
+        selectedFloor: '3',
+        selectedNodeId: 'NGE-COR-3',
+      }),
+    );
+    expect(selectedHallwayHtml).toContain('3F Hallway Bend');
+
+    // Origin START & Destination ASSEMBLY badges + single continuous route polyline with 1 arrowhead
+    expect(routeSvgHtml).toContain('data-route-role="origin"');
+    expect(routeSvgHtml).toContain('>START<');
+    expect(routeSvgHtml).toContain('data-route-role="destination"');
+    expect(routeSvgHtml).toContain('>ASSEMBLY<');
+    expect(routeSvgHtml).toContain('data-route-polyline="true"');
+    const arrowMatches = routeSvgHtml.match(/marker-end="url\(#hudyat-route-arrow\)"/g) || [];
+    expect(arrowMatches).toHaveLength(1);
+
+    // Non-route node NGE-304 is dimmed during active student route view
+    expect(routeSvgHtml).toMatch(/data-node-id="NGE-304"[^>]*opacity="0\.42"/);
+
+    // Compact Node Legend pill bar
+    expect(routeSvgHtml).toContain('aria-label="Map legend"');
+    expect(routeSvgHtml).toContain('Room');
+    expect(routeSvgHtml).toContain('Hallway');
+    expect(routeSvgHtml).toContain('Stairs');
+    expect(routeSvgHtml).toContain('Exit');
+    expect(routeSvgHtml).toContain('Assembly');
+    expect(routeSvgHtml).toContain('Lift Excluded');
+  });
 });

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { NODE_TYPES } from '../types/models.js';
 import {
   filterVisibleMapNodes,
   findMatchingFloorPlan,
@@ -21,51 +20,11 @@ import {
   updateNodeDragSession,
   zoomViewport,
 } from '../utils/mapViewport.js';
-
-const NODE_STYLE_BY_TYPE = Object.freeze({
-  [NODE_TYPES.ROOM]: {
-    fill: '#0B2545',
-    stroke: '#081C36',
-    text: '#FFFFFF',
-    tag: 'RM',
-  },
-  [NODE_TYPES.CORRIDOR]: {
-    fill: '#475569',
-    stroke: '#0F172A',
-    text: '#FFFFFF',
-    tag: 'COR',
-  },
-  [NODE_TYPES.STAIR]: {
-    fill: '#F59E0B',
-    stroke: '#B45309',
-    text: '#111827',
-    tag: 'STR',
-  },
-  [NODE_TYPES.LIFT]: {
-    fill: '#B91C1C',
-    stroke: '#7F1D1D',
-    text: '#FFFFFF',
-    tag: 'LIFT',
-  },
-  [NODE_TYPES.EXIT]: {
-    fill: '#0E7490',
-    stroke: '#0B5E75',
-    text: '#FFFFFF',
-    tag: 'EXIT',
-  },
-  [NODE_TYPES.ASSEMBLY]: {
-    fill: '#15803D',
-    stroke: '#14532D',
-    text: '#FFFFFF',
-    tag: 'ASM',
-  },
-  [NODE_TYPES.COMMON]: {
-    fill: '#64748B',
-    stroke: '#334155',
-    text: '#FFFFFF',
-    tag: 'COM',
-  },
-});
+import {
+  NODE_VISUAL_CONFIG,
+  buildRoutePolylines,
+  normalizeVisualNodeType,
+} from './mapNodeStyles.js';
 
 /**
  * Compact vertical floating zoom/reset control cluster anchored at the
@@ -168,6 +127,7 @@ function CampusMapSvg({
   floorPlans = [],
   selectedBuilding = 'all',
   selectedFloor = 'all',
+  activeNodeTypeFilter = 'all',
   route = null,
   startNodeId = '',
   selectedNodeId = '',
@@ -196,6 +156,7 @@ function CampusMapSvg({
   });
   const [dragPreview, setDragPreview] = useState(null);
   const [isPanning, setIsPanning] = useState(false);
+  const [hoveredNodeId, setHoveredNodeId] = useState('');
 
   const viewport = useMemo(
     () =>
@@ -438,27 +399,20 @@ function CampusMapSvg({
     panSessionRef.current = null;
   }, [viewScopeKey]);
 
-  // Directional polyline segments for the active route so arrowheads always
-  // point in the exact evacuation travel direction.
-  const directedRouteSegments = useMemo(() => {
-    if (!route?.reachable || !Array.isArray(route.nodeIds)) {
-      return [];
-    }
-    const segments = [];
-    for (let i = 0; i < route.nodeIds.length - 1; i += 1) {
-      const from = visibleNodeMap.get(route.nodeIds[i]);
-      const to = visibleNodeMap.get(route.nodeIds[i + 1]);
-      if (from && to) {
-        segments.push({
-          key: `${from.id}->${to.id}`,
-          from,
-          to,
-          weight: route.edges?.[i]?.weight ?? null,
-        });
-      }
-    }
-    return segments;
-  }, [route, visibleNodeMap]);
+  // Continuous polyline chains for the active Dijkstra route with a single
+  // directional arrowhead at the end of each visible chain (no mid-segment clutter).
+  const routePolylines = useMemo(
+    () => buildRoutePolylines(route, visibleNodeMap),
+    [route, visibleNodeMap],
+  );
+
+  const hasActiveRoute = Boolean(
+    route?.reachable && Array.isArray(route.nodeIds) && route.nodeIds.length > 0,
+  );
+  const routeOriginNodeId = hasActiveRoute ? route.nodeIds[0] : startNodeId;
+  const routeDestinationNodeId = hasActiveRoute
+    ? route.nodeIds[route.nodeIds.length - 1]
+    : '';
 
   function getCurrentViewportContext() {
     const latest = latestViewRef.current;
@@ -879,11 +833,11 @@ function CampusMapSvg({
               viewBox="0 0 10 10"
               refX="8"
               refY="5"
-              markerWidth="6"
-              markerHeight="6"
-              orient="auto-start-reverse"
+              markerWidth="6.5"
+              markerHeight="6.5"
+              orient="auto"
             >
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#15803D" />
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#16a34a" />
             </marker>
           </defs>
 
@@ -921,29 +875,59 @@ function CampusMapSvg({
             const isBlocked =
               edge.isBlocked === true || blockedEdgeSet.has(edge.id);
             const isStair = edge.isStair === true;
+            const isIncidentToSelected = Boolean(
+              selectedNodeId &&
+                (edge.fromNodeId === selectedNodeId ||
+                  edge.toNodeId === selectedNodeId),
+            );
             const midX = (from.x + to.x) / 2;
             const midY = (from.y + to.y) / 2;
 
-            let stroke = '#64748b';
-            let strokeWidth = 3;
+            let stroke = '#94a3b8';
+            let strokeWidth = 2.5;
             let dashArray;
 
             if (isLift) {
-              stroke = '#b91c1c';
-              strokeWidth = 3;
+              stroke = '#dc2626';
+              strokeWidth = 2.8;
               dashArray = '3 5';
             } else if (isBlocked) {
               stroke = '#991b1b';
               strokeWidth = 3.5;
               dashArray = '8 5';
+            } else if (isIncidentToSelected) {
+              stroke = '#0e7490';
+              strokeWidth = 4.5;
+              dashArray = isStair ? '6 4' : undefined;
             } else if (isStair) {
-              stroke = '#b45309';
-              strokeWidth = 3.5;
+              stroke = '#d97706';
+              strokeWidth = 3.2;
               dashArray = '6 4';
             }
 
+            const edgeOpacity = isIncidentToSelected
+              ? 1
+              : isOnRoute
+                ? 0.2
+                : hasActiveRoute && !draggableNodes
+                  ? 0.35
+                  : selectedNodeId
+                    ? 0.55
+                    : 0.85;
+
+            const showWeightPill =
+              isLift ||
+              isBlocked ||
+              isIncidentToSelected ||
+              (draggableNodes && !isOnRoute);
+
             return (
-              <g key={edge.id} opacity={isOnRoute ? 0.25 : 0.9}>
+              <g
+                key={edge.id}
+                data-edge-id={edge.id}
+                data-incident-edge={isIncidentToSelected ? 'true' : undefined}
+                opacity={edgeOpacity}
+              >
                 <line
                   x1={from.x}
                   y1={from.y}
@@ -954,17 +938,29 @@ function CampusMapSvg({
                   strokeDasharray={dashArray}
                 />
 
-                {!isOnRoute && (
+                {showWeightPill && (
                   <g transform={`translate(${midX}, ${midY})`}>
                     <rect
-                      x={isLift ? -34 : isBlocked ? -28 : -14}
+                      x={isLift ? -34 : isBlocked ? -28 : -15}
                       y={-10}
-                      width={isLift ? 68 : isBlocked ? 56 : 28}
+                      width={isLift ? 68 : isBlocked ? 56 : 30}
                       height={20}
                       rx={4}
-                      fill={isLift || isBlocked ? '#fef2f2' : '#ffffff'}
-                      stroke={isLift || isBlocked ? '#991b1b' : '#475569'}
-                      strokeWidth={1.2}
+                      fill={
+                        isLift || isBlocked
+                          ? '#fef2f2'
+                          : isIncidentToSelected
+                            ? '#ecfeff'
+                            : '#ffffff'
+                      }
+                      stroke={
+                        isLift || isBlocked
+                          ? '#991b1b'
+                          : isIncidentToSelected
+                            ? '#0e7490'
+                            : '#64748b'
+                      }
+                      strokeWidth={isIncidentToSelected ? 1.8 : 1.2}
                     />
                     <text
                       x={0}
@@ -972,7 +968,13 @@ function CampusMapSvg({
                       textAnchor="middle"
                       fontSize="10"
                       fontWeight="700"
-                      fill={isLift || isBlocked ? '#991b1b' : '#0f172a'}
+                      fill={
+                        isLift || isBlocked
+                          ? '#991b1b'
+                          : isIncidentToSelected
+                            ? '#0e7490'
+                            : '#0f172a'
+                      }
                     >
                       {isLift
                         ? 'NO LIFT'
@@ -986,73 +988,95 @@ function CampusMapSvg({
             );
           })}
 
-          {/* Highlighted Dijkstra evacuation route */}
-          {directedRouteSegments.map((seg) => {
-            const dx = seg.to.x - seg.from.x;
-            const dy = seg.to.y - seg.from.y;
-            const len = Math.hypot(dx, dy) || 1;
-            const shorten = Math.min(24, len * 0.3);
-            const endX = seg.to.x - (dx / len) * shorten;
-            const endY = seg.to.y - (dy / len) * shorten;
-            const midX = (seg.from.x + seg.to.x) / 2;
-            const midY = (seg.from.y + seg.to.y) / 2;
+          {/* Highlighted Dijkstra evacuation route (clean continuous polyline, single destination arrow) */}
+          {routePolylines.map((chain) => (
+            <g key={chain.key} data-route-polyline="true">
+              <polyline
+                points={chain.points}
+                fill="none"
+                stroke="#ffffff"
+                strokeWidth={9}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity="0.92"
+              />
+              <polyline
+                points={chain.points}
+                fill="none"
+                stroke="#16a34a"
+                strokeWidth={5.5}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                markerEnd="url(#hudyat-route-arrow)"
+              />
+            </g>
+          ))}
 
-            return (
-              <g key={seg.key}>
-                <line
-                  x1={seg.from.x}
-                  y1={seg.from.y}
-                  x2={endX}
-                  y2={endY}
-                  stroke="#15803D"
-                  strokeWidth={6}
-                  strokeLinecap="round"
-                  markerEnd="url(#hudyat-route-arrow)"
-                />
-                {seg.weight !== null && (
-                  <g transform={`translate(${midX}, ${midY})`}>
-                    <rect
-                      x={-16}
-                      y={-11}
-                      width={32}
-                      height={22}
-                      rx={6}
-                      fill="#15803D"
-                      stroke="#ffffff"
-                      strokeWidth={1.5}
-                    />
-                    <text
-                      x={0}
-                      y={4}
-                      textAnchor="middle"
-                      fontSize="10"
-                      fontWeight="800"
-                      fill="#ffffff"
-                    >
-                      {seg.weight}
-                    </text>
-                  </g>
-                )}
-              </g>
-            );
-          })}
-
-          {/* Map nodes */}
+          {/* Differentiated Dijkstra Map Nodes */}
           {visibleNodes.map((node) => {
+            const visualType = normalizeVisualNodeType(node.type);
             const style =
-              NODE_STYLE_BY_TYPE[node.type] ||
-              NODE_STYLE_BY_TYPE[NODE_TYPES.COMMON];
-            const isStart = node.id === startNodeId;
+              NODE_VISUAL_CONFIG[visualType] || NODE_VISUAL_CONFIG.hallway;
+            const isOrigin = node.id === routeOriginNodeId;
+            const isDestination = Boolean(
+              hasActiveRoute &&
+                node.id === routeDestinationNodeId &&
+                routeDestinationNodeId !== routeOriginNodeId,
+            );
+            const isStart = node.id === startNodeId || isOrigin;
             const isSelected = node.id === selectedNodeId;
+            const isHovered = hoveredNodeId === node.id;
             const isConnectSource = Boolean(
               connectSourceNodeId && node.id === connectSourceNodeId,
             );
             const isBlocked = blockedNodeSet.has(node.id);
             const isDraggingThis = dragPreview?.nodeId === node.id;
             const routeStepNum = routeNodeOrder.get(node.id);
+            const isOnRoute = Boolean(routeStepNum);
             const linkedFloors = crossFloorLinks.get(node.id) || [];
-            const isAssembly = node.type === NODE_TYPES.ASSEMBLY;
-            const radius = isAssembly ? 24 : 19;
+
+            const isHallway = visualType === 'hallway';
+            const isHallwayExpanded =
+              isHovered ||
+              isSelected ||
+              isStart ||
+              isBlocked ||
+              isDraggingThis ||
+              isConnectSource ||
+              viewport.zoom >= 1.6;
+
+            const isFilteredOut =
+              activeNodeTypeFilter !== 'all' &&
+              visualType !== activeNodeTypeFilter &&
+              !isSelected &&
+              !isConnectSource &&
+              !isDraggingThis;
+
+            const isDimmedNonRoute =
+              hasActiveRoute &&
+              !draggableNodes &&
+              !isOnRoute &&
+              !isSelected &&
+              !isBlocked &&
+              !isHovered;
+
+            const nodeOpacity = isFilteredOut
+              ? 0.22
+              : isDimmedNonRoute
+                ? 0.42
+                : 1;
+
+            const hitRadius =
+              visualType === 'assembly'
+                ? 24
+                : isHallway
+                  ? isHallwayExpanded
+                    ? 12
+                    : 8
+                  : 20;
+
+            const showLabelPill =
+              !isHallway || isHallwayExpanded;
 
             const nodeCursorClass =
               draggableNodes && !onCanvasClick
@@ -1063,12 +1087,66 @@ function CampusMapSvg({
                   ? 'cursor-pointer'
                   : '';
 
+            const displayLabel = node.label || node.id;
+            const truncatedLabel =
+              displayLabel.length > 22
+                ? `${displayLabel.slice(0, 20)}…`
+                : displayLabel;
+            const labelHalfW = Math.min(
+              72,
+              Math.max(34, truncatedLabel.length * 3.4),
+            );
+
+            const showFocusHalo =
+              isOrigin ||
+              isDestination ||
+              isSelected ||
+              isConnectSource ||
+              isBlocked ||
+              isDraggingThis ||
+              (isOnRoute && !isHallway);
+
+            const haloStroke = isConnectSource || isDraggingThis
+              ? '#0e7490'
+              : isBlocked
+                ? '#dc2626'
+                : isOrigin
+                  ? '#0e7490'
+                  : isDestination
+                    ? '#16a34a'
+                    : isSelected
+                      ? '#0b2545'
+                      : '#16a34a';
+
+            const roleBadgeLabel =
+              hasActiveRoute && isOrigin
+                ? 'START'
+                : isDestination
+                  ? 'ASSEMBLY'
+                  : '';
+
             return (
               <g
                 key={node.id}
                 data-node-id={node.id}
+                data-node-type={visualType}
+                data-node-shape={visualType}
+                data-route-role={
+                  hasActiveRoute && isOrigin
+                    ? 'origin'
+                    : isDestination
+                      ? 'destination'
+                      : isOnRoute
+                        ? 'waypoint'
+                        : undefined
+                }
+                opacity={nodeOpacity}
                 transform={`translate(${node.x}, ${node.y})`}
                 className={nodeCursorClass}
+                onMouseEnter={() => setHoveredNodeId(node.id)}
+                onMouseLeave={() =>
+                  setHoveredNodeId((curr) => (curr === node.id ? '' : curr))
+                }
                 onPointerDown={(event) => handleNodePointerDown(event, node)}
                 onClick={(event) => {
                   if (suppressNextClickRef.current) {
@@ -1082,85 +1160,251 @@ function CampusMapSvg({
                   }
                 }}
               >
-                {/* Focus / Route / Start / Blocked / Dragging / Connect-source outer halo */}
-                {(isStart ||
-                  isSelected ||
-                  isConnectSource ||
-                  routeStepNum ||
-                  isBlocked ||
-                  isDraggingThis) && (
+                {/* Invisible generous hit area for compact hallway dots */}
+                {isHallway && <circle r={16} fill="transparent" />}
+
+                {/* Outer focus / route / start / destination / blocked halo */}
+                {showFocusHalo && (
                   <circle
-                    r={radius + 6}
+                    r={hitRadius + 6}
                     fill="none"
-                    stroke={
-                      isConnectSource
-                        ? '#0E7490'
-                        : isDraggingThis
-                          ? '#0E7490'
-                          : isBlocked
-                            ? '#B91C1C'
-                            : isStart
-                              ? '#0E7490'
-                              : isSelected
-                                ? '#0B2545'
-                                : '#15803D'
-                    }
-                    strokeWidth={3.5}
+                    stroke={haloStroke}
+                    strokeWidth={3}
                     strokeDasharray={
                       isBlocked || isConnectSource ? '4 3' : undefined
                     }
                   />
                 )}
 
-                {isAssembly ? (
-                  <rect
-                    x={-28}
-                    y={-20}
-                    width={56}
-                    height={40}
-                    rx={10}
-                    fill={isBlocked ? '#B91C1C' : style.fill}
-                    stroke="#ffffff"
-                    strokeWidth={2.5}
-                  />
-                ) : (
-                  <circle
-                    r={radius}
-                    fill={isBlocked ? '#B91C1C' : style.fill}
-                    stroke="#ffffff"
-                    strokeWidth={2.5}
-                  />
+                {/* Differentiated SVG Shape + Subtle Icon per node type */}
+                {visualType === 'room' && (
+                  <g>
+                    <rect
+                      x={-20}
+                      y={-16}
+                      width={40}
+                      height={32}
+                      rx={7}
+                      fill={isBlocked ? '#b91c1c' : style.fill}
+                      stroke="#ffffff"
+                      strokeWidth={2.5}
+                    />
+                    <rect
+                      x={-17}
+                      y={-13}
+                      width={34}
+                      height={26}
+                      rx={5}
+                      fill="none"
+                      stroke={isBlocked ? '#fca5a5' : '#60a5fa'}
+                      strokeWidth={1}
+                      opacity="0.55"
+                    />
+                    {isBlocked ? (
+                      <text
+                        x={0}
+                        y={4}
+                        textAnchor="middle"
+                        fontSize="10"
+                        fontWeight="800"
+                        fill="#ffffff"
+                      >
+                        BLK
+                      </text>
+                    ) : (
+                      <path
+                        d="M-6 7 V-5 H6 V7 M-2 7 V1 H2 V7 M-8 7 H8"
+                        fill="none"
+                        stroke="#ffffff"
+                        strokeWidth="1.9"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    )}
+                  </g>
                 )}
 
-                <text
-                  x={0}
-                  y={4}
-                  textAnchor="middle"
-                  fontSize="10"
-                  fontWeight="800"
-                  fill={style.text}
-                >
-                  {isBlocked ? 'BLK' : style.tag}
-                </text>
-
-                {/* Step badge on active route */}
-                {routeStepNum && !isBlocked && (
-                  <g transform={`translate(${radius - 2}, ${-radius + 2})`}>
+                {visualType === 'hallway' && (
+                  <g>
                     <circle
-                      r={10}
-                      fill={isStart ? '#0E7490' : '#15803D'}
+                      r={isHallwayExpanded ? 11 : 7}
+                      fill={
+                        isBlocked
+                          ? '#b91c1c'
+                          : isOnRoute
+                            ? '#16a34a'
+                            : style.fill
+                      }
+                      stroke="#ffffff"
+                      strokeWidth={2.2}
+                    />
+                    <circle
+                      r={isHallwayExpanded ? 3.2 : 2.2}
+                      fill="#ffffff"
+                      opacity="0.9"
+                    />
+                  </g>
+                )}
+
+                {visualType === 'stairs' && (
+                  <g>
+                    <polygon
+                      points="0,-21 21,0 0,21 -21,0"
+                      fill={isBlocked ? '#b91c1c' : style.fill}
+                      stroke="#ffffff"
+                      strokeWidth={2.5}
+                      strokeLinejoin="round"
+                    />
+                    {isBlocked ? (
+                      <text
+                        x={0}
+                        y={4}
+                        textAnchor="middle"
+                        fontSize="9"
+                        fontWeight="800"
+                        fill="#ffffff"
+                      >
+                        BLK
+                      </text>
+                    ) : (
+                      <path
+                        d="M-7 6 H-3 V2 H1 V-2 H5 V-6 H8"
+                        fill="none"
+                        stroke="#ffffff"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    )}
+                  </g>
+                )}
+
+                {visualType === 'lift' && (
+                  <g>
+                    <circle
+                      r={18}
+                      fill="#64748b"
+                      stroke="#dc2626"
+                      strokeWidth={3}
+                    />
+                    <rect
+                      x={-6}
+                      y={-7}
+                      width={12}
+                      height={14}
+                      rx={1.5}
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeWidth={1.6}
+                      opacity="0.9"
+                    />
+                    <line
+                      x1={-12}
+                      y1={-12}
+                      x2={12}
+                      y2={12}
+                      stroke="#ffffff"
+                      strokeWidth={4.2}
+                      strokeLinecap="round"
+                    />
+                    <line
+                      x1={-12}
+                      y1={-12}
+                      x2={12}
+                      y2={12}
+                      stroke="#dc2626"
+                      strokeWidth={2.4}
+                      strokeLinecap="round"
+                    />
+                  </g>
+                )}
+
+                {visualType === 'exit' && (
+                  <g>
+                    <rect
+                      x={-19}
+                      y={-17}
+                      width={38}
+                      height={34}
+                      rx={8}
+                      fill={isBlocked ? '#b91c1c' : style.fill}
+                      stroke="#ffffff"
+                      strokeWidth={2.5}
+                    />
+                    {isBlocked ? (
+                      <text
+                        x={0}
+                        y={4}
+                        textAnchor="middle"
+                        fontSize="10"
+                        fontWeight="800"
+                        fill="#ffffff"
+                      >
+                        BLK
+                      </text>
+                    ) : (
+                      <path
+                        d="M-8 7 V-7 H1 V7 M1 0 H9 M6 -3 L9 0 L6 3"
+                        fill="none"
+                        stroke="#ffffff"
+                        strokeWidth="2.1"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    )}
+                  </g>
+                )}
+
+                {visualType === 'assembly' && (
+                  <g>
+                    <circle
+                      r={28}
+                      fill="#16a34a"
+                      fillOpacity="0.16"
+                      stroke="#16a34a"
+                      strokeWidth={2}
+                    />
+                    <circle
+                      r={21}
+                      fill={isBlocked ? '#b91c1c' : style.fill}
+                      stroke="#ffffff"
+                      strokeWidth={2.5}
+                    />
+                    <circle
+                      r={11}
+                      fill="none"
                       stroke="#ffffff"
                       strokeWidth={2}
                     />
+                    <circle r={4} fill="#ffffff" />
+                  </g>
+                )}
+
+                {/* Active Route Origin (START) / Destination (ASSEMBLY) Pill */}
+                {roleBadgeLabel && !isBlocked && (
+                  <g
+                    transform={`translate(0, ${-(hitRadius + (linkedFloors.length > 0 ? 31 : 17))})`}
+                  >
+                    <rect
+                      x={roleBadgeLabel === 'ASSEMBLY' ? -33 : -24}
+                      y={-9}
+                      width={roleBadgeLabel === 'ASSEMBLY' ? 66 : 48}
+                      height={17}
+                      rx={8.5}
+                      fill={roleBadgeLabel === 'START' ? '#0e7490' : '#16a34a'}
+                      stroke="#ffffff"
+                      strokeWidth={1.6}
+                    />
                     <text
                       x={0}
-                      y={3.5}
+                      y={3}
                       textAnchor="middle"
-                      fontSize="10"
+                      fontSize="9"
                       fontWeight="800"
+                      letterSpacing="0.04em"
                       fill="#ffffff"
                     >
-                      {routeStepNum}
+                      {roleBadgeLabel}
                     </text>
                   </g>
                 )}
@@ -1169,7 +1413,7 @@ function CampusMapSvg({
                 {linkedFloors.length > 0 && (
                   <g
                     data-cross-floor-badge={node.id}
-                    transform={`translate(0, ${-radius - 13})`}
+                    transform={`translate(0, ${-hitRadius - 13})`}
                   >
                     <rect
                       x={
@@ -1207,73 +1451,100 @@ function CampusMapSvg({
                   </g>
                 )}
 
-                {/* High-contrast node label pill */}
-                <g transform={`translate(0, ${radius + 17})`}>
-                  <rect
-                    x={
-                      -Math.min(
-                        72,
-                        Math.max(36, (node.label || node.id).length * 3.4),
-                      )
-                    }
-                    y={-11}
-                    width={Math.min(
-                      144,
-                      Math.max(72, (node.label || node.id).length * 6.8),
-                    )}
-                    height={20}
-                    rx={4}
-                    fill="#ffffff"
-                    stroke={isBlocked ? '#991b1b' : '#0f172a'}
-                    strokeWidth={1.2}
-                  />
-                  <text
-                    x={0}
-                    y={3}
-                    textAnchor="middle"
-                    fontSize="10"
-                    fontWeight="700"
-                    fill={isBlocked ? '#991b1b' : '#0f172a'}
-                  >
-                    {(node.label || node.id).length > 22
-                      ? `${(node.label || node.id).slice(0, 20)}…`
-                      : node.label || node.id}
-                  </text>
-                </g>
+                {/* High-contrast node label pill (hidden on compact unhovered hallway dots) */}
+                {showLabelPill && (
+                  <g transform={`translate(0, ${hitRadius + 16})`}>
+                    <rect
+                      x={-labelHalfW}
+                      y={-11}
+                      width={labelHalfW * 2}
+                      height={20}
+                      rx={4}
+                      fill="#ffffff"
+                      stroke={
+                        isBlocked
+                          ? '#991b1b'
+                          : isSelected
+                            ? '#0e7490'
+                            : isOrigin
+                              ? '#0e7490'
+                              : isDestination
+                                ? '#16a34a'
+                                : '#334155'
+                      }
+                      strokeWidth={isSelected || isOrigin || isDestination ? 1.8 : 1.2}
+                    />
+                    <text
+                      x={0}
+                      y={3}
+                      textAnchor="middle"
+                      fontSize="10"
+                      fontWeight="700"
+                      fill={isBlocked ? '#991b1b' : '#0f172a'}
+                    >
+                      {truncatedLabel}
+                    </text>
+                  </g>
+                )}
               </g>
             );
           })}
         </svg>
       </div>
 
-      {/* Accessible Map Legend */}
+      {/* Compact Accessible Node Legend Pill Bar */}
       <div
         aria-label="Map legend"
-        className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-900"
+        className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[11px] font-semibold text-slate-700"
       >
-        <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-3 w-6 rounded bg-[#15803D]" />
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1">
+          <span
+            aria-hidden="true"
+            className="inline-block h-3 w-3 rounded-[3px] bg-[#1e3a8a]"
+          />
+          Room
+        </span>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1">
+          <span
+            aria-hidden="true"
+            className="inline-block h-2.5 w-2.5 rounded-full bg-[#64748b]"
+          />
+          Hallway
+        </span>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1">
+          <span
+            aria-hidden="true"
+            className="inline-block h-2.5 w-2.5 rotate-45 rounded-[1px] bg-[#d97706]"
+          />
+          Stairs
+        </span>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1">
+          <span
+            aria-hidden="true"
+            className="inline-block h-3 w-3 rounded-[3px] bg-[#0d9488]"
+          />
+          Exit
+        </span>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1">
+          <span
+            aria-hidden="true"
+            className="inline-block h-3 w-3 rounded-full bg-[#16a34a] ring-2 ring-[#16a34a]/30"
+          />
+          Assembly
+        </span>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-[#b91c1c]">
+          <span
+            aria-hidden="true"
+            className="inline-block h-3 w-3 rounded-full border-2 border-[#dc2626] bg-slate-400"
+          />
+          Lift Excluded
+        </span>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[#15803d]">
+          <span
+            aria-hidden="true"
+            className="inline-block h-1.5 w-4 rounded-full bg-[#16a34a]"
+          />
           Evacuation Path
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-3.5 w-3.5 rounded-full bg-navy" />
-          Room (RM)
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-3.5 w-3.5 rounded-full bg-[#F59E0B] border border-[#B45309]" />
-          Stairwell (STR)
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-3.5 w-3.5 rounded-full bg-signal" />
-          Exit (EXIT)
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-3.5 w-5 rounded bg-[#15803D]" />
-          Assembly (ASM)
-        </span>
-        <span className="inline-flex items-center gap-1.5 text-[#B91C1C]">
-          <span className="inline-block h-3.5 w-3.5 rounded-full bg-[#B91C1C]" />
-          Blocked / Lift (Excluded)
         </span>
       </div>
     </div>

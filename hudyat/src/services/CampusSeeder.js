@@ -83,8 +83,8 @@ export const CIT_U_SEED_DATA = Object.freeze({
       floor: 3,
       label: 'NGE 301',
       type: NODE_TYPES.ROOM,
-      x: 120,
-      y: 100,
+      x: 90,
+      y: 95,
       accessible: true,
       capacity: 45,
     }),
@@ -94,8 +94,30 @@ export const CIT_U_SEED_DATA = Object.freeze({
       floor: 3,
       label: 'NGE 302',
       type: NODE_TYPES.ROOM,
-      x: 280,
-      y: 100,
+      x: 165,
+      y: 95,
+      accessible: true,
+      capacity: 45,
+    }),
+    createSeedNode({
+      id: 'NGE-303',
+      buildingId: BUILDING_ID_NGE,
+      floor: 3,
+      label: 'NGE 303',
+      type: NODE_TYPES.ROOM,
+      x: 240,
+      y: 95,
+      accessible: true,
+      capacity: 45,
+    }),
+    createSeedNode({
+      id: 'NGE-304',
+      buildingId: BUILDING_ID_NGE,
+      floor: 3,
+      label: 'NGE 304',
+      type: NODE_TYPES.ROOM,
+      x: 315,
+      y: 95,
       accessible: true,
       capacity: 45,
     }),
@@ -166,6 +188,28 @@ export const CIT_U_SEED_DATA = Object.freeze({
     createSeedEdge({
       id: 'edge-nge-302-corr',
       fromNodeId: 'NGE-302',
+      toNodeId: 'NGE-3F-CORR',
+      weight: 8,
+      isLift: false,
+      isStair: false,
+      isAccessible: true,
+      isBlocked: false,
+      bidirectional: true,
+    }),
+    createSeedEdge({
+      id: 'edge-nge-303-corr',
+      fromNodeId: 'NGE-303',
+      toNodeId: 'NGE-3F-CORR',
+      weight: 8,
+      isLift: false,
+      isStair: false,
+      isAccessible: true,
+      isBlocked: false,
+      bidirectional: true,
+    }),
+    createSeedEdge({
+      id: 'edge-nge-304-corr',
+      fromNodeId: 'NGE-304',
       toNodeId: 'NGE-3F-CORR',
       weight: 8,
       isLift: false,
@@ -477,7 +521,7 @@ export function validateCampusSeed(seedData) {
     const adjacency = buildEvacuationAdjacency(mapEdges, nodeIds);
     const roomsToVerify = new Set(roomNodeIds);
 
-    for (const requiredRoom of ['NGE-301', 'NGE-302']) {
+    for (const requiredRoom of ['NGE-301', 'NGE-302', 'NGE-303', 'NGE-304']) {
       if (nodeIds.has(requiredRoom)) {
         roomsToVerify.add(requiredRoom);
       }

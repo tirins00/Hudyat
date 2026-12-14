@@ -130,6 +130,8 @@ function CampusSetupPage() {
   const [testBlockedIds, setTestBlockedIds] = useState([]);
   const [selectedBuilding, setSelectedBuilding] = useState('');
   const [selectedFloor, setSelectedFloor] = useState('1');
+  const [selectedNodeId, setSelectedNodeId] = useState('');
+  const [nodeTypeFilter, setNodeTypeFilter] = useState('all');
 
   useEffect(() => {
     let cancelled = false;
@@ -528,6 +530,7 @@ function CampusSetupPage() {
   function handleSelectedBuildingChange(nextBuilding) {
     setSelectedBuilding(nextBuilding);
     setConnectSourceNodeId('');
+    setSelectedNodeId('');
     const nextBldgObj = buildings.find(
       (b) =>
         normalizeBuildingId(b.id || b.code) ===
@@ -546,6 +549,68 @@ function CampusSetupPage() {
           ? Math.min(...nextFloors)
           : 1;
     setSelectedFloor(String(firstFloor));
+    if (!isEditingExistingNode) {
+      setNodeForm((curr) => ({
+        ...curr,
+        buildingId: nextBuilding,
+        floor: String(firstFloor),
+      }));
+    }
+  }
+
+  function handleSelectedFloorChange(nextFloor) {
+    setSelectedFloor(nextFloor);
+    setConnectSourceNodeId('');
+    if (!isEditingExistingNode) {
+      setNodeForm((curr) => ({
+        ...curr,
+        floor: String(nextFloor),
+      }));
+    }
+  }
+
+  function handleSelectGraphNode(node) {
+    if (!node?.id) return;
+    setSelectedNodeId(node.id);
+    if (isAdmin) {
+      handleEditNode(node);
+    } else if (
+      node.type === NODE_TYPES.STAIR ||
+      node.type === NODE_TYPES.EXIT
+    ) {
+      setTestBlockedIds((prev) =>
+        prev.includes(node.id)
+          ? prev.filter((item) => item !== node.id)
+          : [...prev, node.id],
+      );
+    } else if (node.type !== NODE_TYPES.LIFT) {
+      setTestStartNodeId(node.id);
+    }
+  }
+
+  function handleResetNodeForm() {
+    setSelectedNodeId('');
+    setIsEditingExistingNode(false);
+    setHasCustomNodeCoords(false);
+    const floorNum = Number(selectedFloor || 1);
+    const matchingFp = findMatchingFloorPlan(floorPlans, {
+      buildingId: selectedBuilding || 'all',
+      floor: floorNum,
+    });
+    const pos = computeAutoNodePosition({
+      mapNodes,
+      buildingId: selectedBuilding || '',
+      floor: floorNum,
+      type: NODE_TYPES.ROOM,
+      floorPlan: matchingFp,
+    });
+    setNodeForm({
+      ...EMPTY_NODE,
+      buildingId: selectedBuilding || '',
+      floor: String(floorNum),
+      x: String(pos.x),
+      y: String(pos.y),
+    });
   }
 
   function handleToggleConnectMode() {
@@ -741,6 +806,7 @@ function CampusSetupPage() {
   }
 
   function handleEditNode(n) {
+    setSelectedNodeId(n.id);
     setIsEditingExistingNode(true);
     setHasCustomNodeCoords(true);
     setNodeForm({
@@ -759,6 +825,9 @@ function CampusSetupPage() {
   function handleDeleteNode(nodeId) {
     runAdminMutation('delete-node', async () => {
       await deleteMapNode(campusId, nodeId);
+      if (selectedNodeId === nodeId) {
+        setSelectedNodeId('');
+      }
       return `Deleted map node "${nodeId}".`;
     });
   }
@@ -859,7 +928,12 @@ function CampusSetupPage() {
               onSelectedBuildingChange={handleSelectedBuildingChange}
               floors={floors}
               selectedFloor={selectedFloor}
-              onSelectedFloorChange={setSelectedFloor}
+              onSelectedFloorChange={handleSelectedFloorChange}
+              activeNodeTypeFilter={nodeTypeFilter}
+              onNodeTypeFilterChange={setNodeTypeFilter}
+              selectedNodeId={selectedNodeId}
+              onSelectNode={handleSelectGraphNode}
+              onClearSelectedNode={() => setSelectedNodeId('')}
               testStartNodeId={testStartNodeId}
               onTestStartNodeChange={setTestStartNodeId}
               testBlockedIds={testBlockedIds}
@@ -903,6 +977,8 @@ function CampusSetupPage() {
                 nodeForm={nodeForm}
                 onNodeFormChange={handleNodeFormChange}
                 onSaveNode={handleSaveNode}
+                isEditingNode={isEditingExistingNode}
+                onResetNodeForm={handleResetNodeForm}
                 edgeForm={edgeForm}
                 onEdgeFormChange={setEdgeForm}
                 onSaveEdge={handleSaveEdge}
@@ -914,6 +990,8 @@ function CampusSetupPage() {
               isAdmin={isAdmin}
               mapNodes={mapNodes}
               mapEdges={mapEdges}
+              selectedNodeId={selectedNodeId}
+              activeNodeTypeFilter={nodeTypeFilter}
               onEditNode={handleEditNode}
               onDeleteNode={handleDeleteNode}
               onEditEdge={handleEditEdge}

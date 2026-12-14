@@ -4,6 +4,7 @@ import {
   computeAutoEdgeWeight,
   getEdgeEditorNodesForBuilding,
 } from '../../utils/campusMapFilters.js';
+import { NODE_EDITOR_TYPE_LABELS } from '../mapNodeStyles.js';
 import Button from '../ui/Button.jsx';
 import Card from '../ui/Card.jsx';
 
@@ -17,6 +18,8 @@ export default function CampusGraphEditors({
   nodeForm,
   onNodeFormChange,
   onSaveNode,
+  isEditingNode = false,
+  onResetNodeForm,
   edgeForm,
   onEdgeFormChange,
   onSaveEdge,
@@ -113,7 +116,7 @@ export default function CampusGraphEditors({
             >
               {ALLOWED_NODE_TYPES.map((t) => (
                 <option key={t} value={t}>
-                  {t}
+                  {NODE_EDITOR_TYPE_LABELS[t] || t}
                 </option>
               ))}
             </select>
@@ -244,9 +247,26 @@ export default function CampusGraphEditors({
             Step-free accessible
           </label>
 
-          <Button type="submit" variant="primary" disabled={Boolean(busyAction)}>
-            Save Map Node
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {isEditingNode && onResetNodeForm && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={onResetNodeForm}
+                disabled={Boolean(busyAction)}
+              >
+                New Node
+              </Button>
+            )}
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={Boolean(busyAction)}
+            >
+              {isEditingNode ? 'Update Map Node' : 'Save Map Node'}
+            </Button>
+          </div>
         </div>
       </Card>
 
