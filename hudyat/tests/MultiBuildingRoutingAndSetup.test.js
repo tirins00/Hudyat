@@ -21,6 +21,8 @@ import {
   buildAutoEdgePayload,
   computeAutoEdgeWeight,
   computeAutoNodePosition,
+  filterInventoryMapEdges,
+  filterInventoryMapNodes,
   filterVisibleMapNodes,
   findMatchingFloorPlan,
   getBlockableNodesForBuilding,
@@ -970,6 +972,199 @@ describe('Multi-building Evacuation Route & Campus Setup refactor', () => {
       expect(invHtml).toContain('GLE-STAIR-A');
       expect(invHtml).toContain('NGE-STAIR-1');
       expect(invHtml).not.toContain('GLE-201</p>');
+    });
+
+    it('hides off-floor, off-route corridors by default in Blocked Exits / Hazard Rerouting and reveals them via Show all checkpoints', () => {
+      const extendedNodes = [
+        ...MULTI_BUILDING_DATA.mapNodes,
+        { id: 'GLE-3F-CORR', buildingId: 'GLE', floor: 3, label: 'GLE 3F North Corridor', type: NODE_TYPES.CORRIDOR, x: 180, y: 80, accessible: true },
+        { id: 'GLE-3F-STAIR-B', buildingId: 'GLE', floor: 3, label: 'GLE 3F Back Stair', type: NODE_TYPES.STAIR, x: 300, y: 80, accessible: false },
+      ];
+      const route = findEvacuationRoute({
+        mapNodes: extendedNodes,
+        mapEdges: MULTI_BUILDING_DATA.mapEdges,
+        startNodeId: 'GLE-201',
+      });
+      const gleBlockables = getBlockableNodesForBuilding(extendedNodes, 'GLE');
+      const commonProps = {
+        campusId: 'cit-u',
+        mapNodes: extendedNodes,
+        assemblyNodes: extendedNodes.filter((n) => n.type === NODE_TYPES.ASSEMBLY),
+        activeBuildingLabel: 'GLE',
+        blockableNodes: gleBlockables,
+        route,
+        selectedFloor: '2',
+        startNodeId: 'GLE-201',
+        onStartNodeChange: () => {},
+        targetNodeId: '',
+        onTargetNodeChange: () => {},
+        qrInput: '',
+        onQrInputChange: () => {},
+        onApplyQrLocation: () => {},
+        qrFeedback: { type: '', text: '' },
+        accessibleOnly: false,
+        onAccessibleOnlyChange: () => {},
+        blockedNodeIds: [],
+        onToggleBlockedNode: () => {},
+        onClearBlockedNodes: () => {},
+      };
+
+      // Default view: relevant checkpoints shown, off-floor off-route corridors hidden behind toggle
+      const defaultHtml = renderToStaticMarkup(
+        createElement(RouteControlsCard, commonProps),
+      );
+      expect(defaultHtml).toContain('Block GLE 2F Hallway');
+      expect(defaultHtml).toContain('Block GLE West Stair');
+      expect(defaultHtml).toContain('Block GLE South Exit');
+      expect(defaultHtml).not.toContain('Block GLE 3F North Corridor');
+      expect(defaultHtml).not.toContain('Block GLE 3F Back Stair');
+      expect(defaultHtml).toContain('Show all checkpoints (+2)');
+      expect(defaultHtml).toContain('min-h-12');
+
+      // Expanded view: reveals off-floor checkpoints and updates toggle label
+      const expandedHtml = renderToStaticMarkup(
+        createElement(RouteControlsCard, {
+          ...commonProps,
+          initialShowAllCheckpoints: true,
+        }),
+      );
+      expect(expandedHtml).toContain('Block GLE 3F North Corridor');
+      expect(expandedHtml).toContain('Block GLE 3F Back Stair');
+      expect(expandedHtml).toContain('Show relevant only');
+
+      // Actively blocked off-floor corridor remains visible even when collapsed, with Clear blocked (1)
+      const blockedOffFloorHtml = renderToStaticMarkup(
+        createElement(RouteControlsCard, {
+          ...commonProps,
+          blockedNodeIds: ['GLE-3F-CORR'],
+        }),
+      );
+      expect(blockedOffFloorHtml).toContain('BLOCKED: GLE 3F North Corridor');
+      expect(blockedOffFloorHtml).toContain('Clear blocked (1)');
+      expect(blockedOffFloorHtml).toContain('Show all checkpoints (+1)');
+    });
+
+    it('scopes Map Nodes & Map Edges inventory to Current Floor vs All Floors, filters by search and pills, and pins selected node & incident edges to top', () => {
+      const richNodes = [
+        ...MULTI_BUILDING_DATA.mapNodes,
+        { id: 'GLE-LIFT-1', buildingId: 'GLE', floor: 2, label: 'GLE Main Lift', type: NODE_TYPES.LIFT, x: 260, y: 180, accessible: true },
+      ];
+      const richEdges = [
+        ...MULTI_BUILDING_DATA.mapEdges,
+        { id: 'e-gle-blocked', fromNodeId: 'GLE-201', toNodeId: 'GLE-STAIR-A', weight: 18, isLift: false, isStair: false, isAccessible: true, isBlocked: true, bidirectional: true },
+        { id: 'e-gle-lift', fromNodeId: 'GLE-COR-2', toNodeId: 'GLE-LIFT-1', weight: 4, isLift: true, isStair: false, isAccessible: true, isBlocked: false, bidirectional: true },
+      ];
+
+      // Pure helpers: Current Floor (GLE F2) includes F2 nodes + edges touching F2 (including cross-floor e3), excludes F1-only e4
+      const floor2Nodes = filterInventoryMapNodes(richNodes, {
+        selectedBuilding: 'GLE',
+        selectedFloor: '2',
+        scope: 'floor',
+        selectedNodeId: 'GLE-STAIR-A',
+      });
+      expect(floor2Nodes.filteredNodes[0].id).toBe('GLE-STAIR-A');
+      expect(floor2Nodes.filteredNodes.map((n) => n.id)).not.toContain('GLE-EXIT-1');
+      expect(floor2Nodes.filteredNodes.map((n) => n.id)).not.toContain('NGE-201');
+
+      const floor2Edges = filterInventoryMapEdges(richEdges, richNodes, {
+        selectedBuilding: 'GLE',
+        selectedFloor: '2',
+        scope: 'floor',
+        selectedNodeId: 'GLE-STAIR-A',
+      });
+      // Incident edges of GLE-STAIR-A (e2, e3, e-gle-blocked) float to the top; F1-only e4 excluded
+      expect(floor2Edges.filteredEdges.map((e) => e.id)).not.toContain('e4');
+      expect(floor2Edges.filteredEdges.map((e) => e.id)).toContain('e3');
+      expect(
+        floor2Edges.filteredEdges
+          .slice(0, 3)
+          .every((e) => e.fromNodeId === 'GLE-STAIR-A' || e.toNodeId === 'GLE-STAIR-A'),
+      ).toBe(true);
+
+      // Edge status filters: cross-floor, blocked, lift
+      expect(
+        filterInventoryMapEdges(richEdges, richNodes, {
+          selectedBuilding: 'GLE',
+          selectedFloor: '2',
+          scope: 'floor',
+          edgeFilter: 'cross-floor',
+        }).filteredEdges.map((e) => e.id),
+      ).toEqual(['e3']);
+      expect(
+        filterInventoryMapEdges(richEdges, richNodes, {
+          selectedBuilding: 'GLE',
+          selectedFloor: '2',
+          scope: 'floor',
+          edgeFilter: 'blocked',
+        }).filteredEdges.map((e) => e.id),
+      ).toEqual(['e-gle-blocked']);
+      expect(
+        filterInventoryMapEdges(richEdges, richNodes, {
+          selectedBuilding: 'GLE',
+          selectedFloor: '2',
+          scope: 'floor',
+          edgeFilter: 'lift',
+        }).filteredEdges.map((e) => e.id),
+      ).toEqual(['e-gle-lift']);
+
+      // Component render: Current Floor default scope, search inputs, min-h-12 pills, and pinned selected node
+      const floorHtml = renderToStaticMarkup(
+        createElement(CampusGraphInventory, {
+          isAdmin: true,
+          mapNodes: richNodes,
+          mapEdges: richEdges,
+          selectedBuilding: 'GLE',
+          selectedFloor: '2',
+          selectedNodeId: 'GLE-STAIR-A',
+          onEditNode: () => {},
+          onDeleteNode: () => {},
+          onEditEdge: () => {},
+          onDeleteEdge: () => {},
+        }),
+      );
+
+      expect(floorHtml).toContain('grid-cols-1 xl:grid-cols-2');
+      expect(floorHtml).not.toContain('<table');
+      expect(floorHtml).not.toContain('overflow-x-auto');
+      expect(floorHtml).toContain('min-h-12 px-3');
+      expect(floorHtml).toContain('Current Floor (F2)');
+      expect(floorHtml).toContain('All Floors');
+      expect(floorHtml).toContain('id="inventory-node-search"');
+      expect(floorHtml).toContain('id="inventory-edge-search"');
+      expect(floorHtml).toContain('Cross-Floor');
+      expect(floorHtml).toContain('Blocked');
+      expect(floorHtml).toContain('Lift');
+      expect(floorHtml).toContain('Pinned: GLE-STAIR-A');
+      expect(floorHtml).toContain('CROSS-FLOOR');
+      expect(floorHtml).toContain('GLE-STAIR-A');
+      expect(floorHtml).not.toContain('data-inventory-node-id="GLE-EXIT-1"');
+      expect(floorHtml).not.toContain('data-inventory-edge-id="e4"');
+      // Selected node appears before other nodes in rendered DOM order
+      expect(floorHtml.indexOf('data-inventory-node-id="GLE-STAIR-A"')).toBeLessThan(
+        floorHtml.indexOf('data-inventory-node-id="GLE-201"'),
+      );
+
+      // Component render: All Floors + search queries
+      const allFloorsSearchHtml = renderToStaticMarkup(
+        createElement(CampusGraphInventory, {
+          isAdmin: true,
+          mapNodes: richNodes,
+          mapEdges: richEdges,
+          selectedBuilding: 'GLE',
+          selectedFloor: '2',
+          initialScope: 'all',
+          initialNodeSearch: 'South Exit',
+          initialEdgeSearch: 'ASM-QUAD',
+          onEditNode: () => {},
+          onDeleteNode: () => {},
+          onEditEdge: () => {},
+          onDeleteEdge: () => {},
+        }),
+      );
+      expect(allFloorsSearchHtml).toContain('data-inventory-node-id="GLE-EXIT-1"');
+      expect(allFloorsSearchHtml).not.toContain('data-inventory-node-id="GLE-201"');
+      expect(allFloorsSearchHtml).toContain('data-inventory-edge-id="e4"');
+      expect(allFloorsSearchHtml).not.toContain('data-inventory-edge-id="e1"');
     });
   });
 });

@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { NODE_TYPES } from '../../types/models.js';
+import { partitionRelevantBlockableNodes } from '../../utils/campusMapFilters.js';
 import Button from '../ui/Button.jsx';
 import Card from '../ui/Card.jsx';
 import ErrorBanner from '../ui/ErrorBanner.jsx';
@@ -8,7 +9,8 @@ import StatusBanner from '../ui/StatusBanner.jsx';
 
 /**
  * Location selectors, optional room QR entry, accessibility toggle,
- * and dynamic building-scoped blocked-exit simulator.
+ * and dynamic building-scoped blocked-exit simulator (filtered to relevant
+ * route/floor/exit/blocked checkpoints by default).
  * On mobile (< md), secondary options & hazard toggles compress into a clean
  * expandable drawer so the evacuation route & map remain immediately visible.
  */
@@ -18,6 +20,8 @@ export default function RouteControlsCard({
   assemblyNodes,
   activeBuildingLabel = '',
   blockableNodes,
+  route = null,
+  selectedFloor = null,
   startNodeId,
   onStartNodeChange,
   targetNodeId,
@@ -32,9 +36,44 @@ export default function RouteControlsCard({
   onToggleBlockedNode,
   onClearBlockedNodes,
   initialShowQrPanel = false,
+  initialShowAllCheckpoints = false,
 }) {
   const [showQrPanel, setShowQrPanel] = useState(initialShowQrPanel);
   const [showMobileOptions, setShowMobileOptions] = useState(false);
+  const [showAllCheckpoints, setShowAllCheckpoints] = useState(
+    initialShowAllCheckpoints,
+  );
+
+  const effectiveFloor = useMemo(() => {
+    if (
+      selectedFloor !== null &&
+      selectedFloor !== undefined &&
+      selectedFloor !== '' &&
+      selectedFloor !== 'all' &&
+      selectedFloor !== 'route' &&
+      Number.isFinite(Number(selectedFloor))
+    ) {
+      return Number(selectedFloor);
+    }
+    const startNode = Array.isArray(mapNodes)
+      ? mapNodes.find((n) => n.id === startNodeId)
+      : null;
+    return typeof startNode?.floor === 'number' ? startNode.floor : null;
+  }, [selectedFloor, mapNodes, startNodeId]);
+
+  const { relevantNodes, extraNodes, allSortedNodes } = useMemo(
+    () =>
+      partitionRelevantBlockableNodes(blockableNodes, {
+        route,
+        selectedFloor: effectiveFloor,
+        blockedNodeIds,
+      }),
+    [blockableNodes, route, effectiveFloor, blockedNodeIds],
+  );
+
+  const visibleBlockableNodes = showAllCheckpoints
+    ? allSortedNodes
+    : relevantNodes;
 
   return (
     <Card aria-label="Route controls" padding="none" className="p-3 sm:p-4 space-y-2.5 sm:space-y-3.5">
@@ -173,15 +212,33 @@ export default function RouteControlsCard({
               Blocked Exits / Hazard Rerouting
               {activeBuildingLabel ? ` — ${activeBuildingLabel}` : ''}
             </p>
-            {blockedNodeIds.length > 0 && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={onClearBlockedNodes}
-              >
-                Clear All Blocked ({blockedNodeIds.length})
-              </Button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {extraNodes.length > 0 && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  aria-expanded={showAllCheckpoints}
+                  onClick={() => setShowAllCheckpoints((prev) => !prev)}
+                  className="min-h-12"
+                >
+                  {showAllCheckpoints
+                    ? 'Show relevant only'
+                    : `Show all checkpoints (+${extraNodes.length})`}
+                </Button>
+              )}
+              {blockedNodeIds.length > 0 && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={onClearBlockedNodes}
+                  className="min-h-12"
+                >
+                  Clear blocked ({blockedNodeIds.length})
+                </Button>
+              )}
+            </div>
           </div>
 
           {blockableNodes.length === 0 ? (
@@ -191,7 +248,7 @@ export default function RouteControlsCard({
             </p>
           ) : (
             <div className="flex flex-wrap gap-2">
-              {blockableNodes.map((node) => {
+              {visibleBlockableNodes.map((node) => {
                 const isBlocked = blockedNodeIds.includes(node.id);
                 return (
                   <Button

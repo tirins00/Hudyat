@@ -13,6 +13,7 @@ import {
   findEvacuationRoute,
   formatRouteSteps,
 } from '../src/services/RouteService.js';
+import { partitionRelevantBlockableNodes } from '../src/utils/campusMapFilters.js';
 
 describe('RouteService (Dijkstra Evacuation Routing)', () => {
   it('computes the shortest evacuation route on CIT_U_SEED_DATA from NGE-301 to ASM-QUAD', () => {
@@ -375,5 +376,52 @@ describe('RouteService (Dijkstra Evacuation Routing)', () => {
 
   it('formats empty node lists cleanly in formatRouteSteps', () => {
     expect(formatRouteSteps([], [])).toEqual([]);
+  });
+
+  it('partitions relevant-only hazard checkpoints (active route, current floor, exits, and active blocks) while hiding off-floor off-route corridors', () => {
+    const route = findEvacuationRoute({
+      mapNodes: CIT_U_SEED_DATA.mapNodes,
+      mapEdges: CIT_U_SEED_DATA.mapEdges,
+      startNodeId: 'NGE-301',
+    });
+
+    const buildingBlockables = [
+      { id: 'NGE-2F-CORR', buildingId: 'NGE', floor: 2, label: 'NGE 2F Corridor', type: NODE_TYPES.CORRIDOR },
+      { id: 'NGE-2F-STAIR-B', buildingId: 'NGE', floor: 2, label: 'NGE 2F Back Stair', type: NODE_TYPES.STAIR },
+      { id: 'NGE-EXIT-MAIN', buildingId: 'NGE', floor: 1, label: 'NGE Main Ground Exit', type: NODE_TYPES.EXIT },
+      { id: 'NGE-STAIR-EAST', buildingId: 'NGE', floor: 3, label: 'NGE East Stairwell', type: NODE_TYPES.STAIR },
+      { id: 'NGE-3F-CORR', buildingId: 'NGE', floor: 3, label: 'NGE 3F Main Corridor', type: NODE_TYPES.CORRIDOR },
+      { id: 'NGE-STAIR-WEST', buildingId: 'NGE', floor: 3, label: 'NGE West Stairwell', type: NODE_TYPES.STAIR },
+    ];
+
+    const { relevantNodes, extraNodes } = partitionRelevantBlockableNodes(
+      buildingBlockables,
+      { route, selectedFloor: 3, blockedNodeIds: [] },
+    );
+
+    // Active-route checkpoints appear first in route order, followed by current-floor checkpoints
+    expect(relevantNodes.map((n) => n.id)).toEqual([
+      'NGE-3F-CORR',
+      'NGE-STAIR-WEST',
+      'NGE-EXIT-MAIN',
+      'NGE-STAIR-EAST',
+    ]);
+    // Off-floor, off-route checkpoints are hidden in extraNodes by default
+    expect(extraNodes.map((n) => n.id)).toEqual([
+      'NGE-2F-STAIR-B',
+      'NGE-2F-CORR',
+    ]);
+
+    // An actively blocked off-floor corridor stays visible in relevantNodes so it can be toggled off
+    const withActiveOffFloorBlock = partitionRelevantBlockableNodes(
+      buildingBlockables,
+      { route, selectedFloor: 3, blockedNodeIds: ['NGE-2F-CORR'] },
+    );
+    expect(withActiveOffFloorBlock.relevantNodes.map((n) => n.id)).toContain(
+      'NGE-2F-CORR',
+    );
+    expect(withActiveOffFloorBlock.extraNodes.map((n) => n.id)).toEqual([
+      'NGE-2F-STAIR-B',
+    ]);
   });
 });

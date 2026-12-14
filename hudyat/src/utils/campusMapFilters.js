@@ -1,8 +1,13 @@
+import { normalizeVisualNodeType } from '../components/mapNodeStyles.js';
 import { NODE_TYPES } from '../types/models.js';
 
 const BLOCKABLE_NODE_TYPES = new Set([
   NODE_TYPES.CORRIDOR,
+  'hallway',
+  'junction',
   NODE_TYPES.STAIR,
+  'stairs',
+  'stairwell',
   NODE_TYPES.EXIT,
 ]);
 
@@ -585,4 +590,315 @@ export function getEdgeEditorNodesForBuilding(mapNodes = [], selectedBuilding = 
     }
     return String(a?.id || '').localeCompare(String(b?.id || ''));
   });
+}
+
+function parseNumericFloor(value) {
+  if (
+    value === 'all' ||
+    value === 'route' ||
+    value === '' ||
+    value === null ||
+    value === undefined
+  ) {
+    return null;
+  }
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+}
+
+/**
+ * Partitions building blockable checkpoints into `relevantNodes` (shown by
+ * default in Hazard Rerouting) and `extraNodes` (collapsed behind
+ * "Show all checkpoints (+N)"):
+ *  a) Nodes in the active computed evacuation route,
+ *  b) Nodes on the user's current floor,
+ *  c) Building `exit` nodes,
+ *  d) Any node ID currently active in `blockedNodeIds`.
+ *
+ * Relevant checkpoints are sorted cleanly: active-route checkpoints first (in
+ * route order), then current-floor stairs/corridors, then building exits, then
+ * any off-floor actively blocked checkpoints.
+ */
+export function partitionRelevantBlockableNodes(
+  blockableNodes = [],
+  { route = null, selectedFloor = null, blockedNodeIds = [] } = {},
+) {
+  if (!Array.isArray(blockableNodes) || blockableNodes.length === 0) {
+    return {
+      relevantNodes: [],
+      extraNodes: [],
+      allSortedNodes: [],
+    };
+  }
+
+  const routeOrder = new Map();
+  if (route?.reachable && Array.isArray(route.nodeIds)) {
+    route.nodeIds.forEach((id, idx) => {
+      routeOrder.set(id, idx);
+    });
+  }
+
+  const blockedSet = new Set(Array.isArray(blockedNodeIds) ? blockedNodeIds : []);
+  const targetFloor = parseNumericFloor(selectedFloor);
+
+  const relevantNodes = [];
+  const extraNodes = [];
+
+  for (let i = 0; i < blockableNodes.length; i += 1) {
+    const node = blockableNodes[i];
+    if (!node?.id) continue;
+
+    const visualType = normalizeVisualNodeType(node.type);
+    const isOnRoute = routeOrder.has(node.id);
+    const isOnCurrentFloor =
+      targetFloor !== null && Number(node.floor) === targetFloor;
+    const isExit = visualType === 'exit';
+    const isBlocked = blockedSet.has(node.id);
+
+    if (isOnRoute || isOnCurrentFloor || isExit || isBlocked) {
+      relevantNodes.push(node);
+    } else {
+      extraNodes.push(node);
+    }
+  }
+
+  const getRelevantRank = (node) => {
+    const visualType = normalizeVisualNodeType(node.type);
+    if (routeOrder.has(node.id)) return 0;
+    const isOnCurrentFloor =
+      targetFloor !== null && Number(node.floor) === targetFloor;
+    if (isOnCurrentFloor && visualType === 'stairs') return 1;
+    if (isOnCurrentFloor && visualType !== 'exit') return 2;
+    if (visualType === 'exit') return 3;
+    return 4; // off-floor actively blocked node
+  };
+
+  relevantNodes.sort((a, b) => {
+    const rankDiff = getRelevantRank(a) - getRelevantRank(b);
+    if (rankDiff !== 0) return rankDiff;
+    if (routeOrder.has(a.id) && routeOrder.has(b.id)) {
+      return routeOrder.get(a.id) - routeOrder.get(b.id);
+    }
+    const floorDiff = Number(b.floor ?? 0) - Number(a.floor ?? 0);
+    if (floorDiff !== 0) return floorDiff;
+    return String(a.label || a.id).localeCompare(String(b.label || b.id));
+  });
+
+  const getExtraTypeRank = (node) => {
+    const vt = normalizeVisualNodeType(node.type);
+    if (vt === 'stairs') return 0;
+    if (vt === 'hallway') return 1;
+    return 2;
+  };
+
+  extraNodes.sort((a, b) => {
+    const floorDiff = Number(b.floor ?? 0) - Number(a.floor ?? 0);
+    if (floorDiff !== 0) return floorDiff;
+    const typeDiff = getExtraTypeRank(a) - getExtraTypeRank(b);
+    if (typeDiff !== 0) return typeDiff;
+    return String(a.label || a.id).localeCompare(String(b.label || b.id));
+  });
+
+  return {
+    relevantNodes,
+    extraNodes,
+    allSortedNodes: [...relevantNodes, ...extraNodes],
+  };
+}
+
+/**
+ * Returns true if an edge connects two nodes situated on different floors.
+ */
+export function isCrossFloorEdge(edge, nodeById) {
+  if (!edge || !nodeById) return false;
+  const from = nodeById.get(edge.fromNodeId);
+  const to = nodeById.get(edge.toNodeId);
+  if (!from || !to) return false;
+  const f1 = Number(from.floor);
+  const f2 = Number(to.floor);
+  return Number.isFinite(f1) && Number.isFinite(f2) && f1 !== f2;
+}
+
+/**
+ * Filters and sorts `Map Nodes` for the Campus Setup inventory table by
+ * building, floor scope (`'floor'` vs `'all'`), visual node type, and search
+ * query, floating `selectedNodeId` to the top when present.
+ */
+export function filterInventoryMapNodes(
+  mapNodes = [],
+  {
+    selectedBuilding = '',
+    selectedFloor = 'all',
+    scope = 'floor',
+    searchQuery = '',
+    typeFilter = 'all',
+    selectedNodeId = '',
+  } = {},
+) {
+  if (!Array.isArray(mapNodes) || mapNodes.length === 0) {
+    return { scopedNodes: [], filteredNodes: [] };
+  }
+
+  const targetBuilding =
+    selectedBuilding && selectedBuilding !== 'all'
+      ? normalizeBuildingId(selectedBuilding)
+      : '';
+  const targetFloor = scope === 'floor' ? parseNumericFloor(selectedFloor) : null;
+
+  const scopedNodes = mapNodes.filter((node) => {
+    if (!node?.id) return false;
+    const nodeBuilding = getNodeBuildingId(node);
+    const isOutdoorAssembly =
+      node.type === NODE_TYPES.ASSEMBLY && !nodeBuilding;
+    const buildingMatches =
+      !targetBuilding || nodeBuilding === targetBuilding || isOutdoorAssembly;
+    if (!buildingMatches) return false;
+    if (targetFloor !== null && Number(node.floor) !== targetFloor) {
+      return false;
+    }
+    return true;
+  });
+
+  const normalizedQuery = String(searchQuery || '').trim().toLowerCase();
+
+  const filteredNodes = scopedNodes.filter((node) => {
+    if (
+      typeFilter &&
+      typeFilter !== 'all' &&
+      normalizeVisualNodeType(node.type) !== typeFilter
+    ) {
+      return false;
+    }
+    if (normalizedQuery) {
+      const idText = String(node.id || '').toLowerCase();
+      const labelText = String(node.label || '').toLowerCase();
+      if (!idText.includes(normalizedQuery) && !labelText.includes(normalizedQuery)) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  if (selectedNodeId) {
+    filteredNodes.sort((a, b) => {
+      const aSelected = a.id === selectedNodeId ? 0 : 1;
+      const bSelected = b.id === selectedNodeId ? 0 : 1;
+      return aSelected - bSelected;
+    });
+  }
+
+  return { scopedNodes, filteredNodes };
+}
+
+/**
+ * Filters and sorts `Map Edges` for the Campus Setup inventory list by
+ * building, floor scope (`'floor'` includes edges with at least one endpoint on
+ * the selected floor), edge status/type filter (`all` | `cross-floor` |
+ * `blocked` | `lift`), and search query, floating incident edges for
+ * `selectedNodeId` to the top when present.
+ */
+export function filterInventoryMapEdges(
+  mapEdges = [],
+  mapNodes = [],
+  {
+    selectedBuilding = '',
+    selectedFloor = 'all',
+    scope = 'floor',
+    searchQuery = '',
+    edgeFilter = 'all',
+    selectedNodeId = '',
+  } = {},
+) {
+  if (!Array.isArray(mapEdges) || mapEdges.length === 0) {
+    return { scopedEdges: [], filteredEdges: [] };
+  }
+
+  const nodeById = new Map();
+  if (Array.isArray(mapNodes)) {
+    for (let i = 0; i < mapNodes.length; i += 1) {
+      if (mapNodes[i]?.id) {
+        nodeById.set(mapNodes[i].id, mapNodes[i]);
+      }
+    }
+  }
+
+  const targetBuilding =
+    selectedBuilding && selectedBuilding !== 'all'
+      ? normalizeBuildingId(selectedBuilding)
+      : '';
+  const targetFloor = scope === 'floor' ? parseNumericFloor(selectedFloor) : null;
+
+  const scopedEdges = mapEdges.filter((edge) => {
+    if (!edge?.id) return false;
+    const from = nodeById.get(edge.fromNodeId);
+    const to = nodeById.get(edge.toNodeId);
+
+    if (targetBuilding) {
+      const fromBldg = getNodeBuildingId(from);
+      const toBldg = getNodeBuildingId(to);
+      if (fromBldg !== targetBuilding && toBldg !== targetBuilding) {
+        return false;
+      }
+    }
+
+    if (targetFloor !== null) {
+      const fromOnFloor = from && Number(from.floor) === targetFloor;
+      const toOnFloor = to && Number(to.floor) === targetFloor;
+      if (!fromOnFloor && !toOnFloor) {
+        return false;
+      }
+    }
+
+    return true;
+  });
+
+  const normalizedQuery = String(searchQuery || '').trim().toLowerCase();
+
+  const filteredEdges = scopedEdges.filter((edge) => {
+    if (edgeFilter === 'cross-floor' && !isCrossFloorEdge(edge, nodeById)) {
+      return false;
+    }
+    if (edgeFilter === 'blocked' && edge.isBlocked !== true) {
+      return false;
+    }
+    if (edgeFilter === 'lift' && edge.isLift !== true) {
+      return false;
+    }
+
+    if (normalizedQuery) {
+      const from = nodeById.get(edge.fromNodeId);
+      const to = nodeById.get(edge.toNodeId);
+      const haystack = [
+        edge.id,
+        edge.fromNodeId,
+        edge.toNodeId,
+        from?.label,
+        to?.label,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      if (!haystack.includes(normalizedQuery)) {
+        return false;
+      }
+    }
+
+    return true;
+  });
+
+  if (selectedNodeId) {
+    filteredEdges.sort((a, b) => {
+      const aIncident =
+        a.fromNodeId === selectedNodeId || a.toNodeId === selectedNodeId
+          ? 0
+          : 1;
+      const bIncident =
+        b.fromNodeId === selectedNodeId || b.toNodeId === selectedNodeId
+          ? 0
+          : 1;
+      return aIncident - bIncident;
+    });
+  }
+
+  return { scopedEdges, filteredEdges };
 }

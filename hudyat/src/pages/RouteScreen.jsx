@@ -324,6 +324,8 @@ function RouteScreen() {
               assemblyNodes={assemblyNodes}
               activeBuildingLabel={activeBuildingLabel}
               blockableNodes={blockableNodes}
+              route={route}
+              selectedFloor={selectedFloor}
               startNodeId={startNodeId}
               onStartNodeChange={handleSelectStartNode}
               targetNodeId={targetNodeId}

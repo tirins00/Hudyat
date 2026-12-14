@@ -990,8 +990,11 @@ function CampusSetupPage() {
               isAdmin={isAdmin}
               mapNodes={mapNodes}
               mapEdges={mapEdges}
+              selectedBuilding={selectedBuilding}
+              selectedFloor={selectedFloor}
               selectedNodeId={selectedNodeId}
               activeNodeTypeFilter={nodeTypeFilter}
+              onNodeTypeFilterChange={setNodeTypeFilter}
               onEditNode={handleEditNode}
               onDeleteNode={handleDeleteNode}
               onEditEdge={handleEditEdge}
