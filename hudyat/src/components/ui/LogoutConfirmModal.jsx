@@ -57,19 +57,19 @@ export default function LogoutConfirmModal({
       aria-describedby="logout-confirm-description"
       data-testid="logout-confirm-backdrop"
       onClick={handleBackdropClick}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B2545]/60 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-navy-deep/60 p-4 pt-[max(1rem,var(--hudyat-sat))] pb-[max(1rem,var(--hudyat-sab))]"
     >
-      <div className="w-full max-w-md rounded-xl border border-[#E2E8F0] bg-white p-6 shadow-xl space-y-5">
+      <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-[0_24px_48px_-12px_rgba(7,25,49,0.45)] space-y-5">
         <div className="space-y-2">
           <h2
             id="logout-confirm-title"
-            className="text-xl font-bold text-[#0F172A]"
+            className="text-2xl font-bold text-navy"
           >
             Confirm Log Out
           </h2>
           <p
             id="logout-confirm-description"
-            className="text-base sm:text-sm font-normal text-[#475569]"
+            className="text-base sm:text-sm font-normal text-slate-600"
           >
             {userEmail
               ? `Are you sure you want to log out of ${userEmail}? You will need to sign in again to access drill tools.`

@@ -15,10 +15,10 @@ export default function StepDrillBanner({ drill, expectedCampusId, phase }) {
     <Card padding="none" className="px-3.5 py-2.5 sm:px-4 sm:py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold text-[#475569]">
+          <p className="text-[11px] font-semibold text-slate-600">
             Drill · {expectedCampusId}
           </p>
-          <p className="text-sm sm:text-base font-bold text-[#0F172A] truncate">
+          <p className="text-sm sm:text-base font-semibold text-slate-900 truncate">
             {drill.title}
           </p>
         </div>

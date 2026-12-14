@@ -1,24 +1,79 @@
 @import "tailwindcss";
 
 /*
- * HUDYAT Architectural Public-Safety Design System
- * Modeled after physical wayfinding signage, civil-defense broadcast placards,
- * and campus seismic command consoles. Calm Navy/Teal standby chrome;
- * strict semantic phase colors reserved ONLY for active drill/alert states.
+ * HUDYAT design system
+ *
+ * Brand: Navy #0B2545 (chrome, primary actions) + Teal #0E7490 (focus, links,
+ * the one "you are here" accent). Neutrals are navy-tinted greys derived from
+ * the brand navy, not a separate palette.
+ *
+ * Phase colors (amber / orange / red / green) are functional signals. They are
+ * reserved for drill state, SOS, and success feedback, never decoration.
+ *
+ * Type: Barlow Semi Condensed (highway / wayfinding signage lineage) for
+ * headings and figures; Public Sans (civic UI) for everything else. Both are
+ * bundled so the Android build renders correctly with no network.
  */
+
+@theme {
+  --font-sans: 'Public Sans Variable', 'Public Sans', system-ui, -apple-system,
+    'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Barlow Semi Condensed', 'Public Sans Variable', system-ui,
+    sans-serif;
+
+  /* Brand */
+  --color-navy: #0b2545;
+  --color-navy-deep: #071931;
+  --color-navy-soft: #133663;
+  --color-signal: #0e7490;
+  --color-signal-deep: #0b5e75;
+  --color-signal-wash: #e6f1f4;
+
+  /* Neutrals re-tinted toward brand navy (hue ~214). Overrides Tailwind slate
+     so every existing slate-* utility follows the brand automatically. */
+  --color-slate-50: #f5f7fa;
+  --color-slate-100: #edf1f5;
+  --color-slate-200: #dfe5ec;
+  --color-slate-300: #c9d2dd;
+  --color-slate-400: #94a1b2;
+  --color-slate-500: #637186;
+  --color-slate-600: #4a576b;
+  --color-slate-700: #354257;
+  --color-slate-800: #222e42;
+  --color-slate-900: #132033;
+  --color-slate-950: #0a1524;
+
+  /* Square-cut sign-plate geometry. Overrides Tailwind defaults globally so
+     every rounded-* utility follows the posted-signage look. */
+  --radius-sm: 1px;
+  --radius-md: 2px;
+  --radius-lg: 3px;
+  --radius-xl: 4px;
+  --radius-2xl: 6px;
+}
+
 :root {
+  /* Safe-area insets (Android 15+ edge-to-edge, notches, gesture bar).
+     env() is correct on Android WebView >= 140 and iOS; Capacitor's SystemBars
+     plugin also injects --safe-area-inset-* so older WebViews get real values.
+     Use these everywhere instead of raw env(). */
+  --hudyat-sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --hudyat-sab: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --hudyat-sal: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+  --hudyat-sar: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+
+  /* Legacy custom-property names kept for components that read them inline. */
   --hudyat-navy: #0b2545;
   --hudyat-navy-deep: #071931;
   --hudyat-navy-hover: #133663;
   --hudyat-teal: #0e7490;
   --hudyat-teal-hover: #0b5e75;
-  --hudyat-canvas: #f8fafc;
+  --hudyat-canvas: #f5f7fa;
   --hudyat-surface: #ffffff;
-  --hudyat-text: #0f172a;
-  --hudyat-muted: #475569;
-  --hudyat-border: #cbd5e1;
+  --hudyat-text: #132033;
+  --hudyat-muted: #4a576b;
+  --hudyat-border: #c9d2dd;
 
-  /* Strict Drill Phase Palette (NEVER decorative) */
   --hudyat-phase-dch: #f59e0b;
   --hudyat-phase-dch-ink: #111827;
   --hudyat-phase-evacuate: #c2410c;
@@ -30,21 +85,20 @@
   --hudyat-phase-inactive: #6b7280;
   --hudyat-phase-inactive-ink: #ffffff;
 
-  --hudyat-font-display: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system,
-    sans-serif;
-  --hudyat-font-body: 'Inter', system-ui, -apple-system, BlinkMacSystemFont,
-    'Segoe UI', Roboto, sans-serif;
+  --hudyat-font-display: var(--font-display);
+  --hudyat-font-body: var(--font-sans);
 
-  --hudyat-shadow-plaque: 0 1px 0 rgba(11, 37, 69, 0.08), 0 6px 18px rgba(11, 37, 69, 0.04);
-  --hudyat-shadow-elevated: 0 10px 28px rgba(11, 37, 69, 0.14);
+  --hudyat-shadow-plaque: none;
+  --hudyat-shadow-elevated: 0 12px 32px -8px rgba(7, 25, 49, 0.28);
 }
 
 @layer base {
   html {
-    font-family: var(--hudyat-font-body);
+    font-family: var(--font-sans);
     color: var(--hudyat-text);
     background-color: var(--hudyat-canvas);
     -webkit-tap-highlight-color: transparent;
+    text-rendering: optimizeLegibility;
   }
 
   body {
@@ -59,24 +113,56 @@
   h2,
   h3,
   .hudyat-display {
-    font-family: var(--hudyat-font-display);
+    font-family: var(--font-display);
+    letter-spacing: 0;
+  }
+
+  ::selection {
+    background: rgba(14, 116, 144, 0.22);
   }
 }
 
-/* Subtle architectural blueprint dot-grid canvas evoking campus floor plans */
-.hudyat-blueprint-canvas {
-  background-color: #f8fafc;
-  background-image: radial-gradient(rgba(11, 37, 69, 0.11) 1px, transparent 1px);
-  background-size: 24px 24px;
+/* Native (Capacitor Android) shell behaviour. `hudyat-native` is set on <html>
+   at startup only inside the app, so the web build keeps browser defaults. */
+html.hudyat-native {
+  /* No rubber-band / stretch glow pulling the navy header off the top. */
+  overscroll-behavior: none;
 }
 
-/* Quiet architectural signal-arc watermark for Navy signage panels */
+html.hudyat-native :is(button, a, nav, [role='tab'], [role='switch']) {
+  /* Long-press on controls should not start text selection or a link menu. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* While typing on a phone the keyboard already takes half the screen: hide
+   the bottom tab bar so it does not ride on top of the keyboard and cover the
+   field being edited. */
+@media (max-width: 1023px) {
+  html:has(:is(input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='button'], [type='submit']), textarea):focus)
+    .hudyat-mobile-nav {
+    display: none;
+  }
+}
+
+/* Page canvas: flat. Kept as a class so existing call sites keep working. */
+.hudyat-blueprint-canvas {
+  background-color: var(--hudyat-canvas);
+}
+
+/* Navy chrome panel: flat brand navy. */
 .hudyat-signal-grid {
-  background-color: #0b2545;
-  background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
-  background-size: 32px 32px;
+  background-color: var(--color-navy);
+}
+
+/* Status word on navy boards: condensed caps, like a departure board. */
+.hudyat-board-word {
+  font-family: var(--font-display);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  line-height: 0.9;
 }
 
 /* Safe visual alert pulse: 1.4s cycle (~0.71 Hz), strictly below 3 Hz threshold. */
@@ -98,79 +184,80 @@
   .hudyat-alert-pulse {
     animation: none;
   }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
 }
 
-/* Standardized HUDYAT Signage Primitives (min 48x48px touch target, >=4.5:1 contrast) */
+/* Primitives (min 48x48px touch target, >= 4.5:1 contrast) */
 @layer components {
   .hudyat-tabular {
     font-variant-numeric: tabular-nums;
   }
 
+  .hudyat-eyebrow {
+    @apply text-xs font-semibold text-slate-600;
+  }
+
   .hudyat-btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl border-2 font-bold transition-colors duration-150 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E7490] disabled:opacity-50 disabled:cursor-not-allowed min-h-12 min-w-12 px-5 py-2.5 text-base sm:text-sm cursor-pointer select-none;
-    font-family: var(--hudyat-font-display);
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border font-semibold transition-[background-color,border-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal disabled:opacity-50 disabled:cursor-not-allowed min-h-12 min-w-12 px-5 py-2.5 text-base sm:text-[15px] cursor-pointer select-none;
   }
 
   .hudyat-btn-sm {
-    @apply min-h-12 min-w-12 px-4 py-2 text-sm sm:text-xs;
+    @apply min-h-12 min-w-12 px-4 py-2 text-sm;
   }
 
   .hudyat-btn-primary {
-    @apply border-[#0B2545] bg-[#0B2545] text-white hover:bg-[#133663] hover:border-[#133663];
-    box-shadow: 0 2px 0 rgba(7, 25, 49, 0.35);
+    @apply border-navy bg-navy text-white hover:bg-navy-soft hover:border-navy-soft;
   }
 
   .hudyat-btn-accent {
-    @apply border-[#0E7490] bg-[#0E7490] text-white hover:bg-[#0B5E75] hover:border-[#0B5E75];
-    box-shadow: 0 2px 0 rgba(11, 94, 117, 0.35);
+    @apply border-signal bg-signal text-white hover:bg-signal-deep hover:border-signal-deep;
   }
 
   .hudyat-btn-secondary {
-    @apply border-[#CBD5E1] bg-white text-[#0B2545] hover:bg-[#F1F5F9] hover:border-[#0B2545];
+    @apply border-slate-300 bg-white text-navy hover:border-navy hover:bg-slate-50;
   }
 
   .hudyat-btn-danger {
-    @apply border-[#991B1B] bg-[#B91C1C] text-white hover:bg-[#991B1B] focus-visible:outline-[#B91C1C];
-    box-shadow: 0 2px 0 rgba(127, 29, 29, 0.45);
+    @apply border-[#B91C1C] bg-[#B91C1C] text-white hover:bg-[#991B1B] hover:border-[#991B1B] focus-visible:outline-[#B91C1C];
   }
 
   .hudyat-btn-evacuate {
-    @apply border-[#9A3412] bg-[#C2410C] text-white hover:bg-[#9A3412] focus-visible:outline-[#C2410C];
-    box-shadow: 0 2px 0 rgba(124, 45, 18, 0.45);
+    @apply border-[#C2410C] bg-[#C2410C] text-white hover:bg-[#9A3412] hover:border-[#9A3412] focus-visible:outline-[#C2410C];
   }
 
   .hudyat-btn-dch {
     @apply border-[#B45309] bg-[#F59E0B] text-[#111827] hover:bg-[#D97706] focus-visible:outline-[#111827];
-    box-shadow: 0 2px 0 rgba(146, 64, 14, 0.35);
   }
 
   .hudyat-btn-success {
-    @apply border-[#166534] bg-[#15803D] text-white hover:bg-[#166534] focus-visible:outline-[#15803D];
-    box-shadow: 0 2px 0 rgba(20, 83, 45, 0.4);
+    @apply border-[#15803D] bg-[#15803D] text-white hover:bg-[#166534] hover:border-[#166534] focus-visible:outline-[#15803D];
   }
 
   .hudyat-btn-ghost {
-    @apply border-transparent bg-transparent text-[#0B2545] hover:bg-[#0B2545]/8 hover:text-[#0B2545];
+    @apply border-transparent bg-transparent text-navy hover:bg-navy/6;
   }
 
   .hudyat-card {
-    @apply bg-white rounded-xl border border-[#CBD5E1] p-5 sm:p-6;
-    box-shadow: var(--hudyat-shadow-plaque);
+    @apply bg-white rounded-xl border border-slate-200 p-5 sm:p-6;
   }
 
   .hudyat-stat-card {
-    @apply bg-white rounded-xl border border-[#CBD5E1] p-4 sm:p-5 flex flex-col justify-between;
-    box-shadow: var(--hudyat-shadow-plaque);
+    @apply bg-white rounded-xl border border-slate-200 border-t-[3px] p-4 sm:p-5 flex flex-col justify-between;
   }
 
   .hudyat-input {
-    @apply w-full min-h-12 rounded-xl border-2 border-[#CBD5E1] bg-white px-3.5 py-2.5 text-base sm:text-sm font-medium text-[#0F172A] placeholder:text-[#64748B] transition-colors focus:border-[#0B2545] focus:outline-none focus:ring-2 focus:ring-[#0E7490]/25 disabled:bg-[#F1F5F9] disabled:text-[#64748B];
+    @apply w-full min-h-12 rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-[15px] text-slate-900 placeholder:text-slate-500 transition-[border-color,box-shadow] hover:border-slate-400 focus:border-signal focus:outline-none focus:ring-3 focus:ring-signal/20 disabled:bg-slate-100 disabled:text-slate-500;
   }
 
-  /* 999px semantic status pills — always combine color + filled icon + short text */
+  /* Status tags: square-cornered like printed placards. Always combine color +
+     icon + short text so state is never conveyed by color alone. */
   .hudyat-badge {
-    @apply inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold tracking-wide whitespace-nowrap;
-    font-family: var(--hudyat-font-display);
+    @apply inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-semibold whitespace-nowrap;
   }
 
   .hudyat-badge-dch {
@@ -194,6 +281,6 @@
   }
 
   .hudyat-badge-idle {
-    @apply border-[#CBD5E1] bg-[#F1F5F9] text-[#334155];
+    @apply border-slate-300 bg-slate-100 text-slate-700;
   }
 }

@@ -140,11 +140,11 @@ export function SosSheet({
         </svg>
 
         <div className="relative space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-0.5 text-xs font-extrabold text-[#B91C1C]">
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-0.5 text-xs font-semibold text-[#B91C1C]">
             <HudyatIcon name="sos-bell" className="h-3.5 w-3.5 shrink-0" />
             <span>EMERGENCY CALL BOX</span>
           </div>
-          <h2 className="text-2xl font-extrabold text-white">
+          <h2 className="text-2xl font-bold text-white">
             What do you need?
           </h2>
           {studentName && (
@@ -172,7 +172,7 @@ export function SosSheet({
             className="bg-[#FEF2F2] border-2 border-[#B91C1C]/40 rounded-xl p-5 space-y-3"
           >
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="hudyat-display text-lg font-extrabold text-[#7F1D1D]">
+              <span className="hudyat-display text-lg font-bold text-[#7F1D1D]">
                 SOS Alert {confirmationStatusLabel}
               </span>
               <StatusBadge status={sentSosSnapshot.status}>
@@ -180,25 +180,25 @@ export function SosSheet({
               </StatusBadge>
             </div>
 
-            <dl className="text-base sm:text-sm space-y-1.5 text-[#0F172A]">
+            <dl className="text-base sm:text-sm space-y-1.5 text-slate-900">
               <div>
-                <dt className="inline font-bold">Message: </dt>
+                <dt className="inline font-semibold">Message: </dt>
                 <dd className="inline font-medium">{sentSosSnapshot.message}</dd>
               </div>
               {sentSosSnapshot.note && (
                 <div>
-                  <dt className="inline font-bold">Note: </dt>
+                  <dt className="inline font-semibold">Note: </dt>
                   <dd className="inline font-medium">{sentSosSnapshot.note}</dd>
                 </div>
               )}
               <div>
-                <dt className="inline font-bold">Last known zone: </dt>
+                <dt className="inline font-semibold">Last known zone: </dt>
                 <dd className="inline font-medium">
                   {sentSosSnapshot.zoneLabel ?? sentSosSnapshot.nodeId}
                 </dd>
               </div>
               <div>
-                <dt className="inline font-bold">Time sent: </dt>
+                <dt className="inline font-semibold">Time sent: </dt>
                 <dd className="inline font-medium tabular-nums hudyat-tabular">
                   {formatSosTime(sentSosSnapshot)}
                 </dd>
@@ -235,8 +235,8 @@ export function SosSheet({
                     onClick={() => setSelectedPreset(preset.label)}
                     className={
                       isSelected
-                        ? 'min-h-14 sm:min-h-16 w-full px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl text-left border-2 border-[#7F1D1D] bg-[#B91C1C] text-white font-bold text-sm sm:text-base shadow-sm cursor-pointer flex items-center justify-between gap-2.5 transition-colors'
-                        : 'min-h-14 sm:min-h-16 w-full px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl text-left border-2 border-[#CBD5E1] bg-white text-[#0F172A] font-semibold text-sm sm:text-base hover:border-[#B91C1C] hover:bg-[#FEF2F2]/40 cursor-pointer flex items-center justify-between gap-2.5 transition-colors'
+                        ? 'min-h-14 sm:min-h-16 w-full px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl text-left border border-[#7F1D1D] bg-[#B91C1C] text-white font-semibold text-[15px] sm:text-base cursor-pointer flex items-center justify-between gap-2.5 transition-colors'
+                        : 'min-h-14 sm:min-h-16 w-full px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl text-left border border-slate-300 bg-white text-slate-900 font-medium text-[15px] sm:text-base hover:border-[#B91C1C] hover:bg-[#FEF2F2]/40 cursor-pointer flex items-center justify-between gap-2.5 transition-colors'
                     }
                   >
                     <span className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -245,18 +245,18 @@ export function SosSheet({
                         className={`flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg ${
                           isSelected
                             ? 'bg-white text-[#B91C1C]'
-                            : 'bg-[#FEF2F2] text-[#B91C1C] border border-[#B91C1C]/25'
+                            : 'bg-[#FEF2F2] text-[#B91C1C]'
                         }`}
                       >
                         <HudyatIcon name={iconName} className="h-5 w-5" />
                       </span>
-                      <span className="truncate hudyat-display">
+                      <span className="truncate">
                         {preset.label}
                       </span>
                     </span>
                     <span
                       className={`hidden sm:inline text-xs font-semibold shrink-0 ${
-                        isSelected ? 'text-red-100' : 'text-[#475569]'
+                        isSelected ? 'text-red-100' : 'text-slate-600'
                       }`}
                     >
                       {preset.shortText}
@@ -267,13 +267,13 @@ export function SosSheet({
             </div>
 
             <label className="block space-y-1.5">
-              <span className="block text-sm font-semibold text-[#0F172A]">
+              <span className="block text-sm font-medium text-slate-700">
                 Current / Last known zone
               </span>
               <select
                 value={effectiveSelectedZoneId}
                 onChange={(e) => setSelectedZoneId(e.target.value)}
-                className="hudyat-input font-semibold"
+                className="hudyat-input font-medium"
               >
                 {effectiveZoneOptions.map((z) => (
                   <option key={z.nodeId} value={z.nodeId}>
@@ -284,7 +284,7 @@ export function SosSheet({
             </label>
 
             <label className="block space-y-1.5">
-              <span className="block text-sm font-semibold text-[#0F172A]">
+              <span className="block text-sm font-medium text-slate-700">
                 Optional short note (optional)
               </span>
               <input
@@ -300,7 +300,7 @@ export function SosSheet({
             {error && (
               <div
                 role="alert"
-                className="bg-[#FEF2F2] border-2 border-[#B91C1C]/40 text-[#991B1B] rounded-xl px-4 py-3 text-sm font-semibold"
+                className="bg-[#FEF2F2] border border-[#B91C1C]/30 text-[#991B1B] rounded-lg px-4 py-3 text-sm font-medium"
               >
                 {error}
               </div>
@@ -311,10 +311,10 @@ export function SosSheet({
               fullWidth
               disabled={isSending}
               onClick={() => void handleSendSos()}
-              className="min-h-14 text-base font-extrabold tracking-wide"
+              className="min-h-14 text-base font-semibold"
             >
               <HudyatIcon name="sos-bell" className="h-5 w-5 shrink-0" />
-              <span>{isSending ? 'SENDING SOS...' : 'SEND SOS'}</span>
+              <span>{isSending ? 'SENDING SOS…' : 'SEND SOS'}</span>
             </Button>
           </>
         )}

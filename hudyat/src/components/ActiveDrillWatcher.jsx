@@ -320,14 +320,14 @@ export default function ActiveDrillWatcher({
     <div
       role="status"
       aria-live="assertive"
-      className={`sticky top-0 z-50 border-b-2 shadow-sm ${
+      className={`sticky top-0 z-50 border-b-2 pt-[var(--hudyat-sat)] ${
         bannerInfo.isEvacuate
           ? 'border-[#9A3412] bg-[#C2410C] text-white'
           : 'border-[#D97706] bg-[#F59E0B] text-[#111827]'
       }`}
     >
       <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-2.5">
-        <div className="flex items-center gap-2.5 text-sm font-extrabold">
+        <div className="flex items-center gap-2.5 text-sm font-semibold">
           <span
             aria-hidden="true"
             className={`hudyat-alert-pulse inline-block h-2.5 w-2.5 shrink-0 rounded-full ${
@@ -342,7 +342,7 @@ export default function ActiveDrillWatcher({
             <button
               type="button"
               onClick={bannerInfo.onEnableAudio}
-              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-[#111827] bg-white px-4 py-2 text-sm font-bold text-[#111827] transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B2545] cursor-pointer"
+              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-[#111827] bg-white px-4 py-2 text-sm font-semibold text-[#111827] transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy cursor-pointer"
             >
               Tap to enable alert sound
             </button>
@@ -352,7 +352,7 @@ export default function ActiveDrillWatcher({
             <button
               type="button"
               onClick={bannerInfo.onStopAlert}
-              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-[#111827]/20 bg-white px-4 py-2 text-sm font-bold text-[#0F172A] transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B2545] cursor-pointer"
+              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-[#111827]/20 bg-white px-4 py-2 text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy cursor-pointer"
             >
               Stop Alert / Silence
             </button>
@@ -360,7 +360,7 @@ export default function ActiveDrillWatcher({
 
           <Link
             to="/student/alert"
-            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-white/25 bg-[#0B2545] px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-[#133663] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl border border-white/25 bg-navy px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-navy-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             ACTIVE DRILL — Return to Alert
           </Link>

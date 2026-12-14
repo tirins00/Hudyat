@@ -108,20 +108,20 @@ export function SettingsPage() {
               <div className="flex items-center gap-3 min-w-0">
                 <span
                   aria-hidden="true"
-                  className="hudyat-display flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0B2545] text-sm font-extrabold text-white"
+                  className="hudyat-display flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-navy text-sm font-bold text-white"
                 >
                   {initials}
                 </span>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-base font-extrabold text-[#0F172A] truncate">
+                    <p className="text-base font-semibold text-slate-900 truncate">
                       {user?.displayName || 'Signed-in User'}
                     </p>
-                    <span className="inline-flex items-center rounded-full bg-[#0B2545] px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-white">
+                    <span className="inline-flex items-center rounded-full bg-navy px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-white">
                       {roleLabel}
                     </span>
                   </div>
-                  <p className="text-xs sm:text-sm font-medium text-[#475569] truncate">
+                  <p className="text-xs sm:text-sm font-medium text-slate-600 truncate">
                     {user?.email || '—'}
                   </p>
                 </div>
@@ -142,26 +142,26 @@ export function SettingsPage() {
               )}
             </div>
 
-            <dl className="grid grid-cols-2 gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-sm">
+            <dl className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm">
               <div>
-                <dt className="text-[11px] font-bold text-[#475569]">Campus</dt>
-                <dd className="mt-0.5 font-mono text-xs sm:text-sm font-bold text-[#0F172A]">
+                <dt className="text-[11px] font-semibold text-slate-600">Campus</dt>
+                <dd className="mt-0.5 font-mono text-xs sm:text-sm font-semibold text-slate-900">
                   {user?.campusId || 'cit-u'}
                 </dd>
               </div>
               {role === ROLES.STUDENT && studentNo ? (
                 <div>
-                  <dt className="text-[11px] font-bold text-[#475569]">
+                  <dt className="text-[11px] font-semibold text-slate-600">
                     Student No.
                   </dt>
-                  <dd className="mt-0.5 font-mono text-xs sm:text-sm font-bold text-[#0F172A] tabular-nums">
+                  <dd className="mt-0.5 font-mono text-xs sm:text-sm font-semibold text-slate-900 tabular-nums">
                     {studentNo}
                   </dd>
                 </div>
               ) : (
                 <div>
-                  <dt className="text-[11px] font-bold text-[#475569]">Role</dt>
-                  <dd className="mt-0.5 text-xs sm:text-sm font-bold text-[#0F172A]">
+                  <dt className="text-[11px] font-semibold text-slate-600">Role</dt>
+                  <dd className="mt-0.5 text-xs sm:text-sm font-semibold text-slate-900">
                     {roleLabel}
                   </dd>
                 </div>
@@ -176,13 +176,13 @@ export function SettingsPage() {
             <div className="min-w-0">
               <p
                 id="pref-demo-label"
-                className="text-sm font-bold text-[#0F172A]"
+                className="text-sm font-semibold text-slate-900"
               >
                 Show Demo Mode Controls
               </p>
               <p
                 id="pref-demo-desc"
-                className="mt-0.5 text-xs font-normal text-[#475569]"
+                className="mt-0.5 text-xs font-normal text-slate-600"
               >
                 Show Live / Demo mode toggles on operational screens. Off by
                 default.
@@ -195,22 +195,22 @@ export function SettingsPage() {
               aria-labelledby="pref-demo-label"
               aria-describedby="pref-demo-desc"
               onClick={() => setShowDemoControls(!showDemoControls)}
-              className={`inline-flex min-h-12 min-w-[78px] shrink-0 items-center justify-between gap-2 rounded-full border-2 px-2.5 text-xs font-extrabold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E7490] ${
-                showDemoControls
-                  ? 'border-[#0E7490] bg-[#0E7490] text-white'
-                  : 'border-[#CBD5E1] bg-[#F1F5F9] text-[#334155] hover:bg-[#E2E8F0]'
-              }`}
+              className="inline-flex min-h-12 min-w-12 shrink-0 items-center gap-2.5 rounded-lg px-1 text-sm font-medium text-slate-700 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
             >
+              <span className="w-7 text-right">
+                {showDemoControls ? 'On' : 'Off'}
+              </span>
               <span
                 aria-hidden="true"
-                className={`h-5 w-5 rounded-full transition-transform ${
-                  showDemoControls
-                    ? 'translate-x-0.5 bg-white order-2'
-                    : 'bg-[#64748B] order-1'
+                className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors ${
+                  showDemoControls ? 'bg-signal' : 'bg-slate-300'
                 }`}
-              />
-              <span className={showDemoControls ? 'order-1 pl-1' : 'order-2 pr-1'}>
-                {showDemoControls ? 'On' : 'Off'}
+              >
+                <span
+                  className={`absolute left-0.5 h-6 w-6 rounded-full bg-white shadow-[0_1px_2px_rgba(7,25,49,0.3)] transition-transform ${
+                    showDemoControls ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
               </span>
             </button>
           </div>
@@ -231,16 +231,16 @@ export function SettingsPage() {
                   <Link
                     key={item.to}
                     to={item.to}
-                    className="flex min-h-12 flex-col justify-between gap-1.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-3.5 text-left transition hover:border-[#0E7490] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E7490]"
+                    className="flex min-h-12 flex-col justify-between gap-1.5 rounded-xl border border-slate-300 bg-slate-50 p-3.5 text-left transition hover:border-signal hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
                   >
-                    <div className="flex items-center gap-2 text-[#0B2545]">
+                    <div className="flex items-center gap-2 text-navy">
                       <NavIcon
                         name={item.icon}
-                        className="h-5 w-5 shrink-0 text-[#0E7490]"
+                        className="h-5 w-5 shrink-0 text-signal"
                       />
-                      <span className="text-sm font-bold">{item.label}</span>
+                      <span className="text-sm font-semibold">{item.label}</span>
                     </div>
-                    <p className="text-xs font-normal text-[#475569]">
+                    <p className="text-xs font-normal text-slate-600">
                       {item.description}
                     </p>
                   </Link>

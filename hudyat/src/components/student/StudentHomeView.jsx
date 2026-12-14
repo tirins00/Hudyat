@@ -25,7 +25,7 @@ export default function StudentHomeView() {
         />
 
         <section aria-label="Quick drill actions" className="space-y-3">
-          <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-700">
+          <h2 className="text-lg font-semibold text-navy">
             Quick Drill Actions
           </h2>
 

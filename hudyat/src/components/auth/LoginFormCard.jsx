@@ -4,38 +4,39 @@ import HudyatIcon from '../ui/HudyatIcon.jsx';
 import HudyatLogo from '../ui/HudyatLogo.jsx';
 import StatusBanner from '../ui/StatusBanner.jsx';
 
-const SIGNAL_PLACARDS = Object.freeze([
+const DRILL_PHASES_KEY = Object.freeze([
   {
-    code: '01',
-    title: 'Drop. Cover. Hold.',
-    short: 'Drop & Cover',
-    detail: 'Take cover under a sturdy desk until shaking stops.',
+    code: 'dch',
+    title: 'Drop, Cover, Hold',
+    short: 'Drop & cover',
+    detail: 'Get under a sturdy desk and hold on until the shaking stops.',
     icon: 'shield',
     swatch: 'bg-[#F59E0B] text-[#111827]',
   },
   {
-    code: '02',
-    title: 'Evacuate Now.',
+    code: 'evacuate',
+    title: 'Evacuate',
     short: 'Evacuate',
-    detail: 'Use stairs only. Proceed to your assigned assembly zone.',
+    detail: 'Stairs only. Walk to your assigned assembly area.',
     icon: 'running',
     swatch: 'bg-[#C2410C] text-white',
   },
   {
-    code: '03',
-    title: 'Accounted & All Clear.',
-    short: 'All Clear',
-    detail: 'Scan the assembly QR plaque to verify safe arrival.',
+    code: 'clear',
+    title: 'All clear',
+    short: 'All clear',
+    detail: 'Scan the assembly QR plaque so your teacher knows you are safe.',
     icon: 'check-circle',
     swatch: 'bg-[#15803D] text-white',
   },
 ]);
 
 /**
- * Architectural wayfinding sign-in plaque for HUDYAT.
- * - Mobile (< lg): Compact Navy top signal bar + 3-pill strip so the sign-in
- *   form sits immediately above the fold without clutter.
- * - Desktop (`lg:`): Monumental two-panel split plaque with full drill placards.
+ * Sign-in screen.
+ * - Mobile (< lg): navy brand band, then the form full-bleed on white so the
+ *   fields sit above the fold, with a compact phase key underneath.
+ * - Desktop (`lg:`): full-height split. Navy panel carries the brand and the
+ *   three drill phases as a reference key; the form sits on plain white.
  */
 export default function LoginFormCard({
   emailInputRef,
@@ -54,145 +55,100 @@ export default function LoginFormCard({
   const busy = isSubmitting || isResetting;
 
   return (
-    <main className="min-h-screen hudyat-blueprint-canvas flex items-center justify-center px-3.5 py-6 sm:px-6 sm:py-12">
-      <div className="w-full max-w-md lg:max-w-4xl overflow-hidden rounded-xl border-2 border-[#0B2545] bg-white shadow-[0_14px_36px_rgba(11,37,69,0.14)] grid grid-cols-1 lg:grid-cols-12">
-        {/* Left/Top Signal Pylon — Compressed on mobile, monumental on desktop */}
-        <section
-          aria-label="HUDYAT safety signal overview"
-          className="relative overflow-hidden hudyat-signal-grid lg:col-span-7 px-5 py-5 sm:p-8 lg:p-10 text-white flex flex-col justify-between gap-4 lg:gap-8"
-        >
-          {/* Crisp flat geometric broadcast signal arcs */}
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 320 320"
-            className="pointer-events-none absolute -top-14 -right-14 h-52 w-52 lg:h-72 lg:w-72 text-white/[0.07]"
-            fill="none"
-          >
-            <circle cx="240" cy="80" r="64" stroke="currentColor" strokeWidth="10" />
-            <circle cx="240" cy="80" r="118" stroke="currentColor" strokeWidth="10" />
-            <circle cx="240" cy="80" r="172" stroke="currentColor" strokeWidth="10" />
-          </svg>
+    <main className="min-h-dvh bg-white pb-[var(--hudyat-sab)] pl-[var(--hudyat-sal)] pr-[var(--hudyat-sar)] lg:p-0 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      {/* Brand panel */}
+      <section
+        aria-label="HUDYAT overview"
+        className="bg-navy text-white border-b-[3px] border-signal lg:border-b-0 lg:border-r-[3px] pt-[var(--hudyat-sat)] lg:pt-0 lg:flex lg:min-h-screen lg:flex-col lg:justify-between"
+      >
+        <div className="px-6 pt-8 pb-7 sm:px-10 lg:px-14 lg:pt-14">
+          <div className="flex items-center gap-3">
+            <HudyatLogo className="h-9 w-9 shrink-0 lg:h-10 lg:w-10" />
+            <span
+              id="login-heading"
+              className="hudyat-display text-[26px] lg:text-[30px] font-bold leading-none tracking-[0.08em]"
+            >
+              HUDYAT
+            </span>
+          </div>
+          <p className="mt-4 text-sm text-slate-300">
+            <span className="hudyat-display text-base font-semibold text-white">
+              hu·dyat
+            </span>{' '}
+            <span className="italic">n.</span> Filipino for a signal or cue.
+          </p>
 
-          {/* Brand Identity Header */}
-          <div className="relative space-y-3 lg:space-y-5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="inline-flex items-center gap-2.5 sm:gap-3">
-                <span className="flex h-10 w-10 lg:h-12 lg:w-12 shrink-0 items-center justify-center rounded-xl bg-white text-[#0B2545] shadow-xs">
-                  <HudyatLogo className="h-7 w-7 lg:h-8 lg:w-8" />
-                </span>
-                <div>
-                  <span
-                    id="login-heading"
-                    className="hudyat-display block text-xl lg:text-2xl font-extrabold tracking-[0.16em] leading-none text-white"
-                  >
-                    HUDYAT
-                  </span>
-                  <span className="mt-0.5 block text-xs font-medium text-slate-300">
-                    CIT-University Safety Signal
-                  </span>
-                </div>
-              </div>
+          <h1 className="hidden lg:block mt-14 max-w-md text-[48px] font-bold leading-[0.98]">
+            Earthquake drills, coordinated across campus.
+          </h1>
+          <p className="hidden lg:block mt-4 max-w-md text-base leading-relaxed text-slate-300">
+            Alerts reach every phone at once. Students follow stair-only routes
+            and check in at their assembly area; teachers see who is still
+            missing.
+          </p>
+        </div>
 
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-[#071931] px-2.5 py-1 text-[11px] font-semibold text-slate-200">
+        <div className="hidden lg:block px-14 pb-14">
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400 font-sans">
+            Drill phases
+          </h2>
+          <ol className="mt-3 divide-y divide-white/10 border-y border-white/10">
+            {DRILL_PHASES_KEY.map((item) => (
+              <li key={item.code} className="flex items-start gap-4 py-4">
                 <span
                   aria-hidden="true"
-                  className="h-2 w-2 rounded-full bg-[#15803D]"
-                />
-                <span>Standby</span>
-              </span>
-            </div>
-
-            {/* Desktop Hero Headline (hidden on mobile to keep Sign-In above fold) */}
-            <div className="hidden lg:block border-l-4 border-[#0E7490] pl-4 space-y-1.5 max-w-md">
-              <h1 className="text-[28px] font-extrabold leading-tight tracking-tight text-white">
-                Clear signals when every second counts.
-              </h1>
-              <p className="text-base font-normal text-slate-300 leading-relaxed">
-                Coordinated earthquake drill alerts, stair-only evacuation
-                routing, and assembly QR headcount across campus.
-              </p>
-            </div>
-          </div>
-
-          {/* Mobile Compact 3-Signal Strip (< lg) */}
-          <div className="relative grid grid-cols-3 gap-1.5 lg:hidden">
-            {SIGNAL_PLACARDS.map((item) => (
-              <div
-                key={item.code}
-                className={`flex items-center justify-center gap-1 rounded-full px-2 py-1 text-[11px] font-bold ${item.swatch}`}
-              >
-                <HudyatIcon name={item.icon} className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">{item.short}</span>
-              </div>
-            ))}
-          </div>
-
-          {/* Desktop Detailed Wall-Mounted Drill Signal Placards (`lg:`+) */}
-          <div className="relative hidden lg:block space-y-2.5">
-            <p className="text-xs font-semibold text-slate-300">
-              Standardized campus drill phases
-            </p>
-            <ol className="space-y-2">
-              {SIGNAL_PLACARDS.map((item) => (
-                <li
-                  key={item.code}
-                  className="flex items-center gap-3 rounded-xl border border-white/12 bg-[#071931]/85 p-3"
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md ${item.swatch}`}
                 >
-                  <span
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${item.swatch}`}
-                    aria-hidden="true"
-                  >
-                    <HudyatIcon name={item.icon} className="h-5 w-5" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline gap-2">
-                      <span className="text-xs font-bold text-[#38BDF8] tabular-nums hudyat-tabular">
-                        {item.code}
-                      </span>
-                      <span className="hudyat-display text-sm font-bold text-white">
-                        {item.title}
-                      </span>
-                    </div>
-                    <p className="text-xs font-normal text-slate-300 leading-snug mt-0.5">
-                      {item.detail}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </section>
+                  <HudyatIcon name={item.icon} className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="hudyat-display text-lg font-semibold leading-tight">
+                    {item.title}
+                  </p>
+                  <p className="mt-0.5 text-sm leading-snug text-slate-300">
+                    {item.detail}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-6 text-xs text-slate-400">
+            Cebu Institute of Technology – University
+          </p>
+        </div>
+      </section>
 
-        {/* Right/Bottom Crisp Sign-In Sheet */}
-        <section
-          aria-labelledby="signin-sheet-title"
-          className="lg:col-span-5 bg-white p-5 sm:p-8 lg:p-9 flex flex-col justify-between gap-5"
-        >
-          <div className="space-y-4 sm:space-y-6">
-            <header className="space-y-1">
-              <h2
-                id="signin-sheet-title"
-                className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#0F172A]"
-              >
-                Sign in
-              </h2>
-              <p className="text-sm font-normal text-[#475569]">
-                Use your{' '}
-                <span className="font-semibold text-[#0B2545]">
-                  @{allowedDomain}
-                </span>{' '}
-                campus account.
-              </p>
-            </header>
+      {/* Sign-in */}
+      <section
+        aria-labelledby="signin-sheet-title"
+        className="flex flex-col px-6 py-8 sm:px-10 lg:items-center lg:justify-center lg:py-14"
+      >
+        <div className="w-full max-w-sm mx-auto lg:mx-0">
+          <header>
+            <h2
+              id="signin-sheet-title"
+              className="text-[30px] font-bold leading-tight text-navy"
+            >
+              Sign in
+            </h2>
+            <p className="mt-1 text-[15px] text-slate-600">
+              Use your{' '}
+              <span className="font-semibold text-slate-900">
+                @{allowedDomain}
+              </span>{' '}
+              campus account. You will land on the tools for your role.
+            </p>
+          </header>
 
+          <div className="mt-7 space-y-4">
             <ErrorBanner message={errorMessage} />
             <StatusBanner tone="success" message={statusMessage} />
 
-            <form onSubmit={onSubmit} noValidate className="space-y-3.5 sm:space-y-4">
+            <form onSubmit={onSubmit} noValidate className="space-y-4">
               <div>
                 <label
                   htmlFor="campus-email"
-                  className="block text-sm font-semibold text-[#0F172A] mb-1"
+                  className="block text-sm font-medium text-slate-800 mb-1.5"
                 >
                   Campus email
                 </label>
@@ -214,7 +170,7 @@ export default function LoginFormCard({
               <div>
                 <label
                   htmlFor="campus-password"
-                  className="block text-sm font-semibold text-[#0F172A] mb-1"
+                  className="block text-sm font-medium text-slate-800 mb-1.5"
                 >
                   Password
                 </label>
@@ -240,36 +196,49 @@ export default function LoginFormCard({
                   disabled={busy}
                   className="min-h-13 text-base"
                 >
-                  {isSubmitting ? 'Signing in…' : 'Sign in to HUDYAT'}
+                  {isSubmitting ? 'Signing in…' : 'Sign in'}
                 </Button>
               </div>
             </form>
 
-            <div className="flex items-center justify-center lg:justify-start border-t border-[#E2E8F0] pt-3">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={onForgotPassword}
-                disabled={busy}
-                className="px-2 text-[#0E7490] hover:text-[#0B2545] underline underline-offset-4"
-              >
-                {isResetting ? 'Sending reset link…' : 'Forgot password?'}
-              </Button>
-            </div>
           </div>
 
-          <footer className="hidden lg:flex rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-3 text-xs text-[#475569] items-center gap-2.5">
-            <HudyatIcon
-              name="shield"
-              className="h-4 w-4 shrink-0 text-[#0E7490]"
-            />
-            <span>
-              Student, Teacher, Coordinator &amp; Admin portals route
-              automatically after sign-in.
-            </span>
-          </footer>
-        </section>
-      </div>
+          <div className="mt-3 -ml-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onForgotPassword}
+              disabled={busy}
+              className="px-2 font-medium text-signal hover:text-navy underline underline-offset-4 decoration-signal/40"
+            >
+              {isResetting ? 'Sending reset link…' : 'Forgot password?'}
+            </Button>
+          </div>
+
+          {/* Compact phase key for phones */}
+          <div className="mt-10 border-t border-slate-200 pt-5 lg:hidden">
+            <p className="text-xs font-medium text-slate-600">
+              During a drill your screen will show
+            </p>
+            <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
+              {DRILL_PHASES_KEY.map((item) => (
+                <li
+                  key={item.code}
+                  className="inline-flex items-center gap-2 text-sm font-medium text-slate-800"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-5 w-5 items-center justify-center rounded ${item.swatch}`}
+                  >
+                    <HudyatIcon name={item.icon} className="h-3.5 w-3.5" />
+                  </span>
+                  {item.short}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </section>
     </main>
   );
 }

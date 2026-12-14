@@ -20,15 +20,15 @@ export default function StartDrillForm({
   return (
     <form
       onSubmit={onSubmit}
-      className="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-4 space-y-4"
+      className="rounded-xl border border-slate-300 bg-slate-50 p-4 space-y-4"
     >
-      <p className="text-sm font-bold text-[#0B2545]">
+      <p className="text-sm font-semibold text-navy">
         Launch New Drill (Starts in Drop, Cover &amp; Hold)
       </p>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
         <label className="block md:col-span-2">
-          <span className="block text-xs font-semibold text-[#334155] mb-1">
+          <span className="block text-xs font-semibold text-slate-700 mb-1">
             Title
           </span>
           <input
@@ -42,7 +42,7 @@ export default function StartDrillForm({
         </label>
 
         <label className="block">
-          <span className="block text-xs font-semibold text-[#334155] mb-1">
+          <span className="block text-xs font-semibold text-slate-700 mb-1">
             Campus ID
           </span>
           <input
@@ -54,7 +54,7 @@ export default function StartDrillForm({
         </label>
 
         <label className="block">
-          <span className="block text-xs font-semibold text-[#334155] mb-1">
+          <span className="block text-xs font-semibold text-slate-700 mb-1">
             DCH Duration (sec)
           </span>
           <input
@@ -69,7 +69,7 @@ export default function StartDrillForm({
       </div>
 
       <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-between gap-3">
-        <label className="flex items-center gap-2.5 text-sm font-semibold text-[#0F172A]">
+        <label className="flex items-center gap-2.5 text-sm font-semibold text-slate-900">
           <span>Scenario:</span>
           <select
             value={scenario}

@@ -785,7 +785,7 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <StatusBadge status="idle">Standby</StatusBadge>
-                  <h2 className="text-lg font-extrabold text-slate-950">
+                  <h2 className="text-lg font-bold text-slate-950">
                     No active drill
                   </h2>
                 </div>
@@ -799,10 +799,10 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
                 </p>
               </div>
               <div className="shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-right">
-                <p className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+                <p className="text-xs font-semibold text-slate-600">
                   Assigned Roster
                 </p>
-                <p className="text-lg font-extrabold tabular-nums text-slate-950">
+                <p className="text-lg font-semibold tabular-nums text-slate-950">
                   {teacherStandbySummary.totalStudents}{' '}
                   {teacherStandbySummary.totalStudents === 1
                     ? 'student'

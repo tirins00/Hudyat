@@ -25,7 +25,7 @@ export default function CoordinatorHomeView() {
         />
 
         <section aria-label="Live drill operations" className="space-y-3">
-          <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-700">
+          <h2 className="text-lg font-semibold text-navy">
             Live Drill Operations
           </h2>
 
@@ -63,7 +63,7 @@ export default function CoordinatorHomeView() {
         </section>
 
         <section aria-label="Preparation and reporting" className="space-y-3">
-          <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-700">
+          <h2 className="text-lg font-semibold text-navy">
             Campus Preparation &amp; Reporting
           </h2>
 

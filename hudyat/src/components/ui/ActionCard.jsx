@@ -2,20 +2,20 @@ import { Link } from 'react-router-dom';
 
 const TONE_STYLES = Object.freeze({
   default: {
-    card: 'border-[#E2E8F0] bg-white hover:border-[#0E7490] text-[#0F172A]',
-    icon: 'bg-[#F1F5F9] text-[#0B2545]',
-    description: 'text-[#475569]',
-    arrow: 'text-[#0E7490]',
+    card: 'border-slate-200 bg-white hover:border-slate-400 text-slate-900',
+    icon: 'text-signal',
+    description: 'text-slate-600',
+    arrow: 'text-slate-400 group-hover:text-navy',
   },
   primary: {
-    card: 'border-[#0B2545] bg-[#0B2545] hover:bg-[#133663] text-white',
-    icon: 'bg-white/15 text-white',
-    description: 'text-slate-200',
-    arrow: 'text-white',
+    card: 'border-navy bg-navy hover:bg-navy-soft text-white',
+    icon: 'text-white',
+    description: 'text-slate-300',
+    arrow: 'text-white/70 group-hover:text-white',
   },
   danger: {
-    card: 'border-[#B91C1C]/40 bg-[#FEF2F2] hover:border-[#B91C1C] text-[#7F1D1D]',
-    icon: 'bg-[#B91C1C] text-white',
+    card: 'border-[#B91C1C]/30 bg-[#FEF2F2] hover:border-[#B91C1C] text-[#7F1D1D]',
+    icon: 'text-[#B91C1C]',
     description: 'text-[#991B1B]',
     arrow: 'text-[#B91C1C]',
   },
@@ -36,7 +36,7 @@ export default function ActionCard({
 }) {
   const styles = TONE_STYLES[tone] || TONE_STYLES.default;
   const baseClasses = [
-    'group flex min-h-24 w-full items-start justify-between gap-4 rounded-xl border p-5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E7490] cursor-pointer',
+    'group flex min-h-20 w-full items-start justify-between gap-4 rounded-xl border px-5 py-4 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal cursor-pointer',
     styles.card,
     className,
   ]
@@ -49,19 +49,19 @@ export default function ActionCard({
         {icon && (
           <span
             aria-hidden="true"
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${styles.icon}`}
+            className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center [&>svg]:h-6 [&>svg]:w-6 ${styles.icon}`}
           >
             {icon}
           </span>
         )}
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-base font-bold leading-snug">{title}</span>
+            <span className="text-base font-semibold leading-snug">{title}</span>
             {badge}
           </div>
           {description && (
             <p
-              className={`mt-1 text-base sm:text-sm font-normal leading-relaxed ${styles.description}`}
+              className={`mt-0.5 text-sm leading-snug ${styles.description}`}
             >
               {description}
             </p>
@@ -69,7 +69,7 @@ export default function ActionCard({
         </div>
       </div>
 
-      <span aria-hidden="true" className={`mt-1 shrink-0 ${styles.arrow}`}>
+      <span aria-hidden="true" className={`mt-0.5 shrink-0 transition-colors ${styles.arrow}`}>
         <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
           <path d="M8.6 7.4 10 6l6 6-6 6-1.4-1.4L13.2 12 8.6 7.4Z" />
         </svg>

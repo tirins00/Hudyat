@@ -27,17 +27,17 @@ export default function ActiveDrillStatusCard({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-[#475569]">
+            <span className="text-xs font-semibold text-slate-600">
               CIT-University ({drill.campusId})
             </span>
             <StatusBadge status={drill.phase} pulse={isLive}>
               {phaseLabel}
             </StatusBadge>
           </div>
-          <h2 className="text-lg font-extrabold text-[#0F172A]">
+          <h2 className="text-lg font-bold text-slate-900">
             {drill.title}
           </h2>
-          <p className="text-sm font-medium text-[#334155] tabular-nums hudyat-tabular">
+          <p className="text-sm font-medium text-slate-700 tabular-nums hudyat-tabular">
             Scenario: {drill.scenario} · DCH: {drill.dchDurationSec}s
           </p>
         </div>

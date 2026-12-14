@@ -99,7 +99,7 @@ export default function CampusBuildingsTab({
             <div>
               <label
                 htmlFor="bldg-code"
-                className="block text-xs font-extrabold uppercase text-slate-700 mb-1"
+                className="block text-sm font-medium text-slate-700 mb-1.5"
               >
                 Building Code
               </label>
@@ -115,7 +115,7 @@ export default function CampusBuildingsTab({
                   })
                 }
                 placeholder="e.g., NGE, RTL, GLE"
-                className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold uppercase"
+                className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold uppercase"
               />
               <p className="mt-1 text-xs font-medium text-slate-600">
                 Used as both the unique Building ID and display code. Saving a
@@ -127,7 +127,7 @@ export default function CampusBuildingsTab({
             <div>
               <label
                 htmlFor="bldg-name"
-                className="block text-xs font-extrabold uppercase text-slate-700 mb-1"
+                className="block text-sm font-medium text-slate-700 mb-1.5"
               >
                 Building Name
               </label>
@@ -147,7 +147,7 @@ export default function CampusBuildingsTab({
             <div>
               <label
                 htmlFor="bldg-floors"
-                className="block text-xs font-extrabold uppercase text-slate-700 mb-1"
+                className="block text-sm font-medium text-slate-700 mb-1.5"
               >
                 Floors (comma-separated)
               </label>
@@ -163,7 +163,7 @@ export default function CampusBuildingsTab({
                   })
                 }
                 placeholder="1, 2, 3, 4"
-                className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold"
+                className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
               />
             </div>
 
@@ -189,10 +189,10 @@ export default function CampusBuildingsTab({
                 className="p-3.5 flex flex-wrap items-center justify-between gap-2"
               >
                 <div>
-                  <p className="text-sm font-extrabold text-slate-950">
+                  <p className="text-sm font-semibold text-slate-950">
                     {b.name} ({b.code || b.id})
                   </p>
-                  <p className="text-xs font-bold text-slate-600">
+                  <p className="text-xs font-semibold text-slate-600">
                     Floors:{' '}
                     {Array.isArray(b.floors) ? b.floors.join(', ') : '—'}
                   </p>
@@ -231,7 +231,7 @@ export default function CampusBuildingsTab({
               <div>
                 <label
                   htmlFor="fp-building"
-                  className="block text-xs font-extrabold uppercase text-slate-700 mb-1"
+                  className="block text-sm font-medium text-slate-700 mb-1.5"
                 >
                   Building
                 </label>
@@ -250,7 +250,7 @@ export default function CampusBuildingsTab({
                       });
                     }
                   }}
-                  className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold"
+                  className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
                 >
                   <option value="">
                     {buildings.length === 0
@@ -267,7 +267,7 @@ export default function CampusBuildingsTab({
               <div>
                 <label
                   htmlFor="fp-floor"
-                  className="block text-xs font-extrabold uppercase text-slate-700 mb-1"
+                  className="block text-sm font-medium text-slate-700 mb-1.5"
                 >
                   Floor
                 </label>
@@ -287,7 +287,7 @@ export default function CampusBuildingsTab({
                       });
                     }
                   }}
-                  className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold disabled:bg-slate-100 disabled:text-slate-500"
+                  className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold disabled:bg-slate-100 disabled:text-slate-500"
                 >
                   {availableFloors.length === 0 ? (
                     <option value="">Select building first…</option>
@@ -305,7 +305,7 @@ export default function CampusBuildingsTab({
             <div>
               <label
                 htmlFor="fp-name"
-                className="block text-xs font-extrabold uppercase text-slate-700 mb-1"
+                className="block text-sm font-medium text-slate-700 mb-1.5"
               >
                 Floor Plan Name
               </label>
@@ -328,7 +328,7 @@ export default function CampusBuildingsTab({
             <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
               <label
                 htmlFor="fp-file"
-                className="block text-xs font-extrabold uppercase text-slate-700"
+                className="block text-sm font-medium text-slate-700"
               >
                 Upload Floor Plan Image (PNG, JPEG, WebP, SVG)
               </label>
@@ -338,7 +338,7 @@ export default function CampusBuildingsTab({
                 accept="image/png,image/jpeg,image/webp,image/svg+xml"
                 disabled={uploadingImage || Boolean(busyAction)}
                 onChange={handleFileChange}
-                className="block w-full min-h-12 cursor-pointer rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-900 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-900 file:px-3 file:py-1.5 file:text-xs file:font-extrabold file:text-white"
+                className="block w-full min-h-12 cursor-pointer rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-900 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
               />
               <p className="text-xs font-medium text-slate-600">
                 Automatically resized (max 1200px) and compressed for Firestore
@@ -357,7 +357,7 @@ export default function CampusBuildingsTab({
                       className="h-16 w-20 shrink-0 rounded-lg border border-slate-300 bg-white object-contain"
                     />
                     <div className="min-w-0">
-                      <p className="text-xs font-extrabold text-slate-950">
+                      <p className="text-xs font-semibold text-slate-950">
                         Floor plan image ready
                       </p>
                       <p className="text-xs font-semibold text-slate-600">
@@ -386,7 +386,7 @@ export default function CampusBuildingsTab({
             <div>
               <label
                 htmlFor="fp-url"
-                className="block text-xs font-extrabold uppercase text-slate-700 mb-1"
+                className="block text-sm font-medium text-slate-700 mb-1.5"
               >
                 Or Floor Plan Image URL (optional)
               </label>
@@ -417,7 +417,7 @@ export default function CampusBuildingsTab({
               <div>
                 <label
                   htmlFor="fp-w"
-                  className="block text-xs font-extrabold uppercase text-slate-700 mb-1"
+                  className="block text-sm font-medium text-slate-700 mb-1.5"
                 >
                   Width (px)
                 </label>
@@ -432,13 +432,13 @@ export default function CampusBuildingsTab({
                       width: e.target.value,
                     })
                   }
-                  className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold"
+                  className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
                 />
               </div>
               <div>
                 <label
                   htmlFor="fp-h"
-                  className="block text-xs font-extrabold uppercase text-slate-700 mb-1"
+                  className="block text-sm font-medium text-slate-700 mb-1.5"
                 >
                   Height (px)
                 </label>
@@ -453,7 +453,7 @@ export default function CampusBuildingsTab({
                       height: e.target.value,
                     })
                   }
-                  className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold"
+                  className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
                 />
               </div>
             </div>
@@ -489,10 +489,10 @@ export default function CampusBuildingsTab({
                     />
                   )}
                   <div className="min-w-0">
-                    <p className="text-sm font-extrabold text-slate-950 truncate">
+                    <p className="text-sm font-semibold text-slate-950 truncate">
                       {fp.name} ({fp.buildingId} · F{fp.floor})
                     </p>
-                    <p className="text-xs font-bold text-slate-600">
+                    <p className="text-xs font-semibold text-slate-600">
                       {fp.width}×{fp.height}px
                       {fp.imageUrl ? ' · Image attached' : ' · Grid only'}
                     </p>

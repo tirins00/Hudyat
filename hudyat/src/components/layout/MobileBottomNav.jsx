@@ -5,6 +5,8 @@ import NavIcon from './NavIcon.jsx';
 /**
  * Fixed mobile / Capacitor Android bottom tab bar (`< lg`).
  * Applies safe-area bottom inset padding and >= 48x48px touch targets.
+ * The active tab gets a teal rule across its top edge, a teal icon and a
+ * heavier label (position + color + weight).
  */
 export default function MobileBottomNav({ role }) {
   const { pathname } = useLocation();
@@ -13,7 +15,7 @@ export default function MobileBottomNav({ role }) {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E2E8F0] bg-white/98 backdrop-blur-sm shadow-[0_-2px_12px_rgba(11,37,69,0.08)] pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
+      className="hudyat-mobile-nav fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white pb-[var(--hudyat-sab)] pl-[var(--hudyat-sal)] pr-[var(--hudyat-sar)] lg:hidden print:hidden"
     >
       <div
         className="mx-auto grid min-h-16 max-w-xl"
@@ -25,30 +27,35 @@ export default function MobileBottomNav({ role }) {
           const active = isNavItemActive(item, pathname);
           const isDanger = item.tone === 'danger';
 
-          const stateClasses = active
+          const labelClasses = active
             ? isDanger
-              ? 'text-[#B91C1C] font-bold'
-              : 'text-[#0B2545] font-bold'
+              ? 'text-[#B91C1C] font-semibold'
+              : 'text-navy font-semibold'
             : isDanger
-              ? 'text-[#B91C1C] hover:bg-[#FEF2F2] font-semibold'
-              : 'text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0B2545] font-semibold';
+              ? 'text-[#B91C1C] font-medium'
+              : 'text-slate-600 font-medium';
 
-          const barColor = isDanger ? 'bg-[#B91C1C]' : 'bg-[#0E7490]';
+          const ruleClass = isDanger ? 'bg-[#B91C1C]' : 'bg-signal';
 
           return (
             <Link
               key={item.id}
               to={item.to}
               aria-current={active ? 'page' : undefined}
-              className={`relative flex min-h-16 min-w-12 flex-col items-center justify-center gap-1 px-1 py-2 text-xs leading-tight transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0E7490] ${stateClasses}`}
+              className={`relative flex min-h-16 min-w-12 flex-col items-center justify-center gap-1 px-1 pb-1.5 pt-2 text-[11px] leading-tight transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-signal ${labelClasses}`}
             >
               {active && (
                 <span
                   aria-hidden="true"
-                  className={`absolute top-0 inset-x-3 h-1 rounded-b-full ${barColor}`}
+                  className={`absolute inset-x-0 top-0 h-[3px] ${ruleClass}`}
                 />
               )}
-              <NavIcon name={item.icon} className="h-5 w-5 shrink-0" />
+              <NavIcon
+                name={item.icon}
+                className={`h-[22px] w-[22px] shrink-0 ${
+                  active && !isDanger ? 'text-signal' : ''
+                }`}
+              />
               <span className="truncate max-w-full">
                 {item.shortLabel || item.label}
               </span>

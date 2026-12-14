@@ -92,14 +92,14 @@ export default function HeadcountRosterTable({
       padding="none"
       className="overflow-hidden"
     >
-      <div className="flex flex-col gap-3 px-4 py-4 bg-[#F8FAFC] border-b border-[#E2E8F0]">
+      <div className="flex flex-col gap-3 px-4 py-4 bg-slate-50 border-b border-slate-200">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-[#0F172A]">
+            <h2 className="text-base font-bold text-slate-900">
               {title}
               {activeGroup ? ` — ${activeGroup.displayLabel}` : ''}
             </h2>
-            <p className="text-xs font-medium text-[#475569] tabular-nums hudyat-tabular">
+            <p className="text-xs font-medium text-slate-600 tabular-nums hudyat-tabular">
               {subtitle ?? defaultSubtitle}
             </p>
           </div>
@@ -130,10 +130,10 @@ export default function HeadcountRosterTable({
               type="button"
               onClick={() => handleSelectGroup(null)}
               aria-pressed={selectedGroupKey === null}
-              className={`min-h-12 px-4 rounded-full border text-xs font-bold transition cursor-pointer tabular-nums hudyat-tabular ${
+              className={`min-h-12 px-4 rounded-full border text-xs font-semibold transition cursor-pointer tabular-nums hudyat-tabular ${
                 selectedGroupKey === null
-                  ? 'border-[#0B2545] bg-[#0B2545] text-white'
-                  : 'border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F1F5F9]'
+                  ? 'border-navy bg-navy text-white'
+                  : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-100'
               }`}
             >
               All ({groupCounts.reduce((sum, g) => sum + g.expected, 0)})
@@ -146,10 +146,10 @@ export default function HeadcountRosterTable({
                   type="button"
                   onClick={() => handleSelectGroup(selected ? null : group.key)}
                   aria-pressed={selected}
-                  className={`min-h-12 px-4 rounded-full border text-xs font-bold transition cursor-pointer tabular-nums hudyat-tabular ${
+                  className={`min-h-12 px-4 rounded-full border text-xs font-semibold transition cursor-pointer tabular-nums hudyat-tabular ${
                     selected
-                      ? 'border-[#0B2545] bg-[#0B2545] text-white'
-                      : 'border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F1F5F9]'
+                      ? 'border-navy bg-navy text-white'
+                      : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-100'
                   }`}
                 >
                   {group.group} ({group.expected})
@@ -163,32 +163,32 @@ export default function HeadcountRosterTable({
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="bg-[#F8FAFC]/60 border-b border-[#E2E8F0] text-[#475569]">
-              <th scope="col" className="py-2.5 px-3 sm:py-3 sm:px-4 text-xs font-bold">
+            <tr className="bg-slate-50/60 border-b border-slate-200 text-slate-600">
+              <th scope="col" className="py-2.5 px-3 sm:py-3 sm:px-4 text-xs font-semibold">
                 Student
               </th>
-              <th scope="col" className="hidden sm:table-cell py-3 px-4 text-xs font-bold">
+              <th scope="col" className="hidden sm:table-cell py-3 px-4 text-xs font-semibold">
                 Student No.
               </th>
-              <th scope="col" className="hidden md:table-cell py-3 px-4 text-xs font-bold">
+              <th scope="col" className="hidden md:table-cell py-3 px-4 text-xs font-semibold">
                 Section / Group
               </th>
-              <th scope="col" className="py-2.5 px-3 sm:py-3 sm:px-4 text-xs font-bold">
+              <th scope="col" className="py-2.5 px-3 sm:py-3 sm:px-4 text-xs font-semibold">
                 Status
               </th>
               {showQuickAction && (
-                <th scope="col" className="py-2.5 px-3 sm:py-3 sm:px-4 text-xs font-bold text-right">
+                <th scope="col" className="py-2.5 px-3 sm:py-3 sm:px-4 text-xs font-semibold text-right">
                   Check-In
                 </th>
               )}
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E2E8F0] text-[#0F172A]">
+          <tbody className="divide-y divide-slate-200 text-slate-900">
             {pagination.items.length === 0 ? (
               <tr>
                 <td
                   colSpan={colSpanCount}
-                  className="py-6 px-4 text-center text-sm font-medium text-[#475569]"
+                  className="py-6 px-4 text-center text-sm font-medium text-slate-600"
                 >
                   {trimmedSearch
                     ? 'No students match your search.'
@@ -211,12 +211,12 @@ export default function HeadcountRosterTable({
                       row.status === ROSTER_STATUSES.SOS ||
                       row.status === ROSTER_STATUSES.MISSING
                         ? 'bg-[#FEF2F2]/50 hover:bg-[#FEF2F2]/80'
-                        : 'hover:bg-[#F8FAFC]'
+                        : 'hover:bg-slate-50'
                     }
                   >
-                    <td className="py-3 px-3 sm:py-3.5 sm:px-4 text-sm font-bold text-[#0F172A]">
+                    <td className="py-3 px-3 sm:py-3.5 sm:px-4 text-sm font-semibold text-slate-900">
                       <div>{row.displayName}</div>
-                      <div className="sm:hidden text-[11px] font-medium text-[#475569] mt-0.5 tabular-nums">
+                      <div className="sm:hidden text-[11px] font-medium text-slate-600 mt-0.5 tabular-nums">
                         {row.studentNo ? `${row.studentNo} · ` : ''}
                         {row.displayLabel}
                       </div>
@@ -226,10 +226,10 @@ export default function HeadcountRosterTable({
                         </div>
                       )}
                     </td>
-                    <td className="hidden sm:table-cell py-3.5 px-4 text-sm font-mono font-medium text-[#475569] tabular-nums">
+                    <td className="hidden sm:table-cell py-3.5 px-4 text-sm font-mono font-medium text-slate-600 tabular-nums">
                       {row.studentNo || '—'}
                     </td>
-                    <td className="hidden md:table-cell py-3.5 px-4 text-sm font-semibold text-[#334155]">
+                    <td className="hidden md:table-cell py-3.5 px-4 text-sm font-semibold text-slate-700">
                       {row.displayLabel}
                     </td>
                     <td className="py-3 px-3 sm:py-3.5 sm:px-4 text-sm">
@@ -241,7 +241,7 @@ export default function HeadcountRosterTable({
                           {row.status}
                         </StatusBadge>
                         {row.late && (
-                          <span className="rounded-full bg-[#F59E0B]/20 px-2.5 py-0.5 text-xs font-bold text-[#92400E]">
+                          <span className="rounded-full bg-[#F59E0B]/20 px-2.5 py-0.5 text-xs font-semibold text-[#92400E]">
                             Late
                           </span>
                         )}
@@ -269,7 +269,7 @@ export default function HeadcountRosterTable({
                             Accounted
                           </span>
                         ) : (
-                          <span className="text-xs font-medium text-[#475569]">
+                          <span className="text-xs font-medium text-slate-600">
                             —
                           </span>
                         )}

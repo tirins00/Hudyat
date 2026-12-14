@@ -6,25 +6,11 @@ import {
 } from '../../services/AlertCoordinator.js';
 import { DrillService } from '../../services/DrillService.js';
 import { DRILL_PHASES } from '../../types/models.js';
-import Card from '../ui/Card.jsx';
-import StatusBadge from '../ui/StatusBadge.jsx';
+import StatusBoard from '../ui/StatusBoard.jsx';
 
-const PHASE_COPY = Object.freeze({
-  [DRILL_PHASES.DCH]: {
-    badgeStatus: 'dch',
-    label: 'Active: Drop, Cover & Hold',
-    tone: 'warning',
-  },
-  [DRILL_PHASES.EVACUATE]: {
-    badgeStatus: 'evacuate',
-    label: 'Active: Evacuate Now',
-    tone: 'evacuate',
-  },
-  [DRILL_PHASES.ENDED]: {
-    badgeStatus: 'safe',
-    label: 'All Clear — Standby',
-    tone: 'success',
-  },
+const PHASE_BOARD_TONES = Object.freeze({
+  [DRILL_PHASES.DCH]: 'dch',
+  [DRILL_PHASES.EVACUATE]: 'evacuate',
 });
 
 const CAMPUS_DISPLAY_NAMES = Object.freeze({
@@ -33,8 +19,8 @@ const CAMPUS_DISPLAY_NAMES = Object.freeze({
 });
 
 /**
- * Compact top status header card shared by role views showing campus identity
- * and live drill status pill.
+ * Campus status board shared by role home views: navy on standby, the phase
+ * color while a drill is live.
  */
 export default function CampusStatusHeader({
   action,
@@ -54,40 +40,27 @@ export default function CampusStatusHeader({
 
   const phase = latestDrill?.phase || null;
   const isLive = isActiveDrillPhase(phase);
-  const statusMeta = phase ? PHASE_COPY[phase] : null;
+
+  const boardTone = isLive ? PHASE_BOARD_TONES[phase] || 'standby' : 'standby';
+  const boardWord = !isLive
+    ? 'Standby'
+    : phase === DRILL_PHASES.EVACUATE
+      ? 'Evacuate'
+      : 'Drop, Cover, Hold';
 
   return (
-    <Card
-      as="section"
+    <StatusBoard
       aria-label="Campus drill status"
-      tone={isLive ? statusMeta?.tone || 'default' : 'default'}
-      padding="compact"
-    >
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1.5 min-w-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="text-xs font-semibold text-[#475569]">Campus</span>
-            <span className="text-sm font-bold text-[#0F172A]">
-              {campusName}
-            </span>
-            <StatusBadge
-              status={statusMeta ? statusMeta.badgeStatus : 'idle'}
-              pulse={isLive}
-            >
-              {statusMeta ? statusMeta.label : 'Standby — No Active Drill'}
-            </StatusBadge>
-          </div>
-
-          <p className="text-base sm:text-sm font-normal text-[#475569]">
-            {latestDrill && isLive
-              ? `Live drill in progress: ${latestDrill.title}`
-              : helperText ||
-                'All campus drill tools are ready. Live alerts and phase updates sync automatically.'}
-          </p>
-        </div>
-
-        {action && <div className="shrink-0">{action}</div>}
-      </div>
-    </Card>
+      tone={boardTone}
+      label={`Campus status · ${campusName}`}
+      status={boardWord}
+      description={
+        latestDrill && isLive
+          ? `Live drill in progress: ${latestDrill.title}`
+          : helperText ||
+            'All campus drill tools are ready. Live alerts and phase updates sync automatically.'
+      }
+      aside={action}
+    />
   );
 }

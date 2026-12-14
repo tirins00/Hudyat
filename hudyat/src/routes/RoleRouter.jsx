@@ -24,8 +24,8 @@ function RoleGuard({ allowedRole, allowedRoles, children }) {
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-slate-100 flex items-center justify-center p-6">
-        <p className="text-base font-medium text-slate-800" role="status">
+      <main className="min-h-dvh bg-slate-50 flex items-center justify-center p-6">
+        <p className="text-base font-medium text-slate-600" role="status">
           Loading session…
         </p>
       </main>
@@ -52,8 +52,8 @@ function HomeRedirect() {
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-slate-100 flex items-center justify-center p-6">
-        <p className="text-base font-medium text-slate-800" role="status">
+      <main className="min-h-dvh bg-slate-50 flex items-center justify-center p-6">
+        <p className="text-base font-medium text-slate-600" role="status">
           Loading session…
         </p>
       </main>

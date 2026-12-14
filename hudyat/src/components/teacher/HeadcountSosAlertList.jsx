@@ -85,11 +85,11 @@ export default function HeadcountSosAlertList({
           >
             <div className="bg-[#B91C1C] text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-[#B91C1C]">
+                <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-[#B91C1C]">
                   <HudyatIcon name="sos-bell" className="h-3.5 w-3.5 shrink-0" />
                   <span>SOS</span>
                 </span>
-                <h2 className="text-base font-extrabold">{studentName}</h2>
+                <h2 className="text-base font-bold">{studentName}</h2>
               </div>
               <StatusBadge
                 status={isAcknowledged ? 'acknowledged' : 'active'}
@@ -100,22 +100,22 @@ export default function HeadcountSosAlertList({
             </div>
 
             <div className="bg-white p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div className="space-y-1.5 text-sm text-[#0F172A]">
-                <p className="text-base font-extrabold text-[#7F1D1D]">
+              <div className="space-y-1.5 text-sm text-slate-900">
+                <p className="text-base font-semibold text-[#7F1D1D]">
                   {sos.message || 'Emergency assistance needed'}
                 </p>
                 {sos.note && (
-                  <p className="font-medium text-[#334155]">Note: {sos.note}</p>
+                  <p className="font-medium text-slate-700">Note: {sos.note}</p>
                 )}
-                <p className="flex flex-wrap items-center gap-1.5 font-medium text-[#475569]">
+                <p className="flex flex-wrap items-center gap-1.5 font-medium text-slate-600">
                   <HudyatIcon
                     name="pin"
                     className="h-4 w-4 shrink-0 text-[#B91C1C]"
                   />
                   <span>Last known zone:</span>
-                  <span className="font-bold text-[#0F172A]">{zoneLabel}</span>
+                  <span className="font-semibold text-slate-900">{zoneLabel}</span>
                   <span>· Sent at</span>
-                  <span className="font-bold text-[#0F172A] tabular-nums hudyat-tabular">
+                  <span className="font-semibold text-slate-900 tabular-nums hudyat-tabular">
                     {timeSent}
                   </span>
                 </p>
@@ -160,7 +160,7 @@ export default function HeadcountSosAlertList({
       )}
 
       {incomingSosAlerts.length === 0 && resolvedSosCount > 0 && (
-        <div className="flex items-center gap-2 text-xs font-bold text-[#14532D] bg-[#F0FDF4] border border-[#15803D]/35 rounded-xl px-4 py-3">
+        <div className="flex items-center gap-2 text-xs font-semibold text-[#14532D] bg-[#F0FDF4] border border-[#15803D]/35 rounded-xl px-4 py-3">
           <HudyatIcon
             name="check-circle"
             className="h-4 w-4 shrink-0 text-[#15803D]"

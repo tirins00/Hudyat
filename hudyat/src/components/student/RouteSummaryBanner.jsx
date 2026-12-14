@@ -28,18 +28,18 @@ export default function RouteSummaryBanner({
         <div className="bg-[#B91C1C] px-4 py-3 text-white flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <HudyatIcon name="warning" className="h-5 w-5 shrink-0" />
-            <h2 className="text-base font-extrabold">
+            <h2 className="text-base font-bold">
               No Safe Evacuation Route Found
             </h2>
           </div>
-          <span className="rounded-full bg-white px-3 py-0.5 text-xs font-extrabold text-[#B91C1C]">
+          <span className="rounded-full bg-white px-3 py-0.5 text-xs font-semibold text-[#B91C1C]">
             Exit Blocked
           </span>
         </div>
 
         <div className="p-4 space-y-2.5 bg-white">
-          <p className="text-sm font-bold text-[#991B1B]">{route.reason}</p>
-          <p className="text-sm font-medium text-[#334155]">
+          <p className="text-sm font-semibold text-[#991B1B]">{route.reason}</p>
+          <p className="text-sm font-medium text-slate-700">
             Stay away from glass and hazards, never use elevators, and alert
             campus responders immediately.
           </p>
@@ -59,10 +59,10 @@ export default function RouteSummaryBanner({
     <Card
       aria-label="Route summary"
       padding="none"
-      className="overflow-hidden border-2 border-[#0B2545]"
+      className="overflow-hidden border-navy"
     >
       {/* Compact Wayfinding Pylon Header */}
-      <div className="bg-[#0B2545] px-3.5 py-3 sm:px-5 sm:py-3.5 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div className="bg-navy px-3.5 py-3 sm:px-5 sm:py-3.5 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
           <span
             aria-hidden="true"
@@ -74,19 +74,19 @@ export default function RouteSummaryBanner({
             <p className="text-[11px] font-semibold text-slate-300 leading-tight">
               Assembly Destination
             </p>
-            <h2 className="text-base sm:text-lg font-extrabold text-white leading-snug">
+            <h2 className="text-base sm:text-lg font-bold text-white leading-snug">
               {route.targetNode?.label || route.targetNodeId}
             </h2>
           </div>
         </div>
 
         {/* Compact Inline ETA & Distance Pill */}
-        <div className="inline-flex items-center justify-between sm:justify-start gap-2 rounded-lg border border-white/15 bg-[#071931] px-3 py-1.5 shrink-0 tabular-nums hudyat-tabular">
+        <div className="inline-flex items-center justify-between sm:justify-start gap-2 rounded-lg border border-white/15 bg-navy-deep px-3 py-1.5 shrink-0 tabular-nums hudyat-tabular">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300">
-            <HudyatIcon name="clock" className="h-4 w-4 text-[#38BDF8]" />
+            <HudyatIcon name="clock" className="h-4 w-4 text-signal-wash" />
             <span>ETA</span>
           </span>
-          <span className="hudyat-display text-sm sm:text-base font-extrabold text-white">
+          <span className="hudyat-display text-sm sm:text-base font-bold text-white">
             {formatDuration(route.estimatedSeconds)}
           </span>
           <span className="text-xs font-semibold text-slate-300">
@@ -109,7 +109,7 @@ export default function RouteSummaryBanner({
               {blockedCount} Blocked {blockedCount === 1 ? 'Exit' : 'Exits'}
             </StatusBadge>
           )}
-          <span className="text-xs font-semibold text-[#475569] tabular-nums hudyat-tabular ml-0.5">
+          <span className="text-xs font-semibold text-slate-600 tabular-nums hudyat-tabular ml-0.5">
             {route.steps.length} steps
             {route.floorsTraversed.length > 0
               ? ` · F${route.floorsTraversed.join('→')}`

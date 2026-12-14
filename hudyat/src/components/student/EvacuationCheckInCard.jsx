@@ -45,13 +45,13 @@ export default function EvacuationCheckInCard({
           <StatusBadge status="evacuate" pulse>
             Phase 2 — Evacuation &amp; Assembly Check-In
           </StatusBadge>
-          <h2 className="text-lg font-extrabold text-[#0F172A]">
+          <h2 className="text-lg font-bold text-slate-900">
             1. Scan Official Assembly Area QR Code
           </h2>
-          <p className="text-base sm:text-sm font-normal text-[#475569]">
+          <p className="text-base sm:text-sm font-normal text-slate-600">
             Proceed to your designated assembly area using stairs only and scan
             the posted{' '}
-            <code className="rounded bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-xs font-bold text-[#0B2545]">
+            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-navy">
               HUDYAT|{expectedCampusId}|assembly|…
             </code>{' '}
             QR code to check in and record your safe arrival.
@@ -100,12 +100,12 @@ export default function EvacuationCheckInCard({
                 className="mt-0.5 h-6 w-6 shrink-0 text-[#15803D]"
               />
               <div>
-                <p className="text-xs font-bold text-[#15803D]">
+                <p className="text-xs font-semibold text-[#15803D]">
                   {verifiedScan.method === 'manual_code'
                     ? 'Printed Assembly Code Verified'
                     : 'Assembly QR Verified'}
                 </p>
-                <p className="text-base sm:text-sm font-bold text-[#0F172A]">
+                <p className="text-base sm:text-sm font-semibold text-slate-900">
                   Assembly Area: {verifiedScan.nodeId} (Campus:{' '}
                   {verifiedScan.campusId})
                 </p>
@@ -127,15 +127,15 @@ export default function EvacuationCheckInCard({
             {EVACUATION_SAFETY_STEPS.map((step, idx) => (
               <li
                 key={step.id}
-                className="flex items-start gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-3"
+                className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3"
               >
                 <span
                   aria-hidden="true"
-                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#0B2545] text-xs font-bold text-white tabular-nums"
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-navy text-xs font-semibold text-white tabular-nums"
                 >
                   {idx + 1}
                 </span>
-                <span className="text-base sm:text-sm font-medium text-[#0F172A]">
+                <span className="text-base sm:text-sm font-medium text-slate-900">
                   {step.label}
                 </span>
               </li>
@@ -152,7 +152,7 @@ export default function EvacuationCheckInCard({
           }`}
         >
           <label className="block">
-            <span className="block text-sm font-semibold text-[#0F172A] mb-1.5">
+            <span className="block text-sm font-semibold text-slate-900 mb-1.5">
               Optional Note
             </span>
             <input
@@ -170,7 +170,7 @@ export default function EvacuationCheckInCard({
               printed assembly code) above to unlock check-in.
             </p>
           ) : (
-            <p className="rounded-xl border border-[#15803D]/40 bg-white px-3.5 py-2.5 text-sm sm:text-xs font-bold text-[#14532D]">
+            <p className="rounded-xl border border-[#15803D]/40 bg-white px-3.5 py-2.5 text-sm sm:text-xs font-semibold text-[#14532D]">
               Ready to record safe arrival &amp; assembly check-in at{' '}
               {verifiedScan.nodeId}.
             </p>
@@ -181,7 +181,7 @@ export default function EvacuationCheckInCard({
             variant="success"
             fullWidth
             disabled={!verifiedScan || submitting || sosLocked}
-            className="min-h-14 text-base font-extrabold"
+            className="min-h-14 text-base font-semibold"
           >
             {sosLocked
               ? 'Check-In Paused (Active SOS Pending)'

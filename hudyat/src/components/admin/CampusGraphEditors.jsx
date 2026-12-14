@@ -80,7 +80,7 @@ export default function CampusGraphEditors({
           <div>
             <label
               htmlFor="node-id"
-              className="block text-xs font-extrabold uppercase text-slate-700 mb-1"
+              className="block text-sm font-medium text-slate-700 mb-1.5"
             >
               Node ID
             </label>
@@ -93,13 +93,13 @@ export default function CampusGraphEditors({
                 onNodeFormChange({ ...nodeForm, id: e.target.value })
               }
               placeholder="NGE-303"
-              className="w-full min-h-12 rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold"
+              className="w-full min-h-12 rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
             />
           </div>
           <div>
             <label
               htmlFor="node-type"
-              className="block text-xs font-extrabold uppercase text-slate-700 mb-1"
+              className="block text-sm font-medium text-slate-700 mb-1.5"
             >
               Type
             </label>
@@ -109,7 +109,7 @@ export default function CampusGraphEditors({
               onChange={(e) =>
                 onNodeFormChange({ ...nodeForm, type: e.target.value })
               }
-              className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold"
+              className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
             >
               {ALLOWED_NODE_TYPES.map((t) => (
                 <option key={t} value={t}>
@@ -123,7 +123,7 @@ export default function CampusGraphEditors({
         <div>
           <label
             htmlFor="node-label"
-            className="block text-xs font-extrabold uppercase text-slate-700 mb-1"
+            className="block text-sm font-medium text-slate-700 mb-1.5"
           >
             Label
           </label>
@@ -144,7 +144,7 @@ export default function CampusGraphEditors({
           <div>
             <label
               htmlFor="node-bldg"
-              className="block text-xs font-extrabold uppercase text-slate-700 mb-1"
+              className="block text-sm font-medium text-slate-700 mb-1.5"
             >
               Bldg
             </label>
@@ -154,7 +154,7 @@ export default function CampusGraphEditors({
               onChange={(e) =>
                 onNodeFormChange({ ...nodeForm, buildingId: e.target.value })
               }
-              className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm font-bold"
+              className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm font-semibold"
             >
               <option value="">
                 {buildings.length === 0
@@ -174,7 +174,7 @@ export default function CampusGraphEditors({
           <div>
             <label
               htmlFor="node-floor"
-              className="block text-xs font-extrabold uppercase text-slate-700 mb-1"
+              className="block text-sm font-medium text-slate-700 mb-1.5"
             >
               Floor
             </label>
@@ -186,13 +186,13 @@ export default function CampusGraphEditors({
               onChange={(e) =>
                 onNodeFormChange({ ...nodeForm, floor: e.target.value })
               }
-              className="w-full min-h-12 rounded-xl border border-slate-300 px-2.5 py-2 text-sm font-bold"
+              className="w-full min-h-12 rounded-xl border border-slate-300 px-2.5 py-2 text-sm font-semibold"
             />
           </div>
           <div>
             <label
               htmlFor="node-x"
-              className="block text-xs font-extrabold uppercase text-slate-700 mb-1"
+              className="block text-sm font-medium text-slate-700 mb-1.5"
             >
               X
             </label>
@@ -204,13 +204,13 @@ export default function CampusGraphEditors({
               onChange={(e) =>
                 onNodeFormChange({ ...nodeForm, x: e.target.value })
               }
-              className="w-full min-h-12 rounded-xl border border-slate-300 px-2.5 py-2 text-sm font-bold"
+              className="w-full min-h-12 rounded-xl border border-slate-300 px-2.5 py-2 text-sm font-semibold"
             />
           </div>
           <div>
             <label
               htmlFor="node-y"
-              className="block text-xs font-extrabold uppercase text-slate-700 mb-1"
+              className="block text-sm font-medium text-slate-700 mb-1.5"
             >
               Y
             </label>
@@ -222,7 +222,7 @@ export default function CampusGraphEditors({
               onChange={(e) =>
                 onNodeFormChange({ ...nodeForm, y: e.target.value })
               }
-              className="w-full min-h-12 rounded-xl border border-slate-300 px-2.5 py-2 text-sm font-bold"
+              className="w-full min-h-12 rounded-xl border border-slate-300 px-2.5 py-2 text-sm font-semibold"
             />
           </div>
         </div>
@@ -232,7 +232,7 @@ export default function CampusGraphEditors({
             Coordinates auto-place without overlap for new nodes — click Pick
             (x, y) from Map or edit X/Y manually to adjust.
           </p>
-          <label className="inline-flex min-h-12 items-center gap-2 text-sm font-bold text-slate-950">
+          <label className="inline-flex min-h-12 items-center gap-2 text-sm font-semibold text-slate-950">
             <input
               type="checkbox"
               checked={nodeForm.accessible}
@@ -260,7 +260,7 @@ export default function CampusGraphEditors({
           <div>
             <label
               htmlFor="edge-from"
-              className="block text-xs font-extrabold uppercase text-slate-700 mb-1"
+              className="block text-sm font-medium text-slate-700 mb-1.5"
             >
               From Node
             </label>
@@ -271,7 +271,7 @@ export default function CampusGraphEditors({
               onChange={(e) =>
                 handleEdgeEndpointChange('fromNodeId', e.target.value)
               }
-              className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm font-bold"
+              className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm font-semibold"
             >
               <option value="">Select node…</option>
               {!hasFromNodeInList && (
@@ -289,7 +289,7 @@ export default function CampusGraphEditors({
           <div>
             <label
               htmlFor="edge-to"
-              className="block text-xs font-extrabold uppercase text-slate-700 mb-1"
+              className="block text-sm font-medium text-slate-700 mb-1.5"
             >
               To Node
             </label>
@@ -300,7 +300,7 @@ export default function CampusGraphEditors({
               onChange={(e) =>
                 handleEdgeEndpointChange('toNodeId', e.target.value)
               }
-              className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm font-bold"
+              className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm font-semibold"
             >
               <option value="">Select node…</option>
               {!hasToNodeInList && (
@@ -318,7 +318,7 @@ export default function CampusGraphEditors({
         <div>
           <label
             htmlFor="edge-weight"
-            className="block text-xs font-extrabold uppercase text-slate-700 mb-1"
+            className="block text-sm font-medium text-slate-700 mb-1.5"
           >
             Weight (auto-calculated from distance, editable)
           </label>
@@ -332,12 +332,12 @@ export default function CampusGraphEditors({
             onChange={(e) =>
               onEdgeFormChange({ ...edgeForm, weight: e.target.value })
             }
-            className="w-full min-h-12 rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold"
+            className="w-full min-h-12 rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
           />
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
-          <label className="inline-flex min-h-12 items-center gap-2 text-xs font-bold text-red-900">
+          <label className="inline-flex min-h-12 items-center gap-2 text-xs font-semibold text-red-900">
             <input
               type="checkbox"
               checked={edgeForm.isLift}
@@ -348,7 +348,7 @@ export default function CampusGraphEditors({
             />
             Lift (always excluded)
           </label>
-          <label className="inline-flex min-h-12 items-center gap-2 text-xs font-bold text-slate-950">
+          <label className="inline-flex min-h-12 items-center gap-2 text-xs font-semibold text-slate-950">
             <input
               type="checkbox"
               checked={edgeForm.isStair}
@@ -359,7 +359,7 @@ export default function CampusGraphEditors({
             />
             Stairs
           </label>
-          <label className="inline-flex min-h-12 items-center gap-2 text-xs font-bold text-slate-950">
+          <label className="inline-flex min-h-12 items-center gap-2 text-xs font-semibold text-slate-950">
             <input
               type="checkbox"
               checked={edgeForm.bidirectional}
@@ -373,7 +373,7 @@ export default function CampusGraphEditors({
             />
             Bidirectional
           </label>
-          <label className="inline-flex min-h-12 items-center gap-2 text-xs font-bold text-slate-950">
+          <label className="inline-flex min-h-12 items-center gap-2 text-xs font-semibold text-slate-950">
             <input
               type="checkbox"
               checked={edgeForm.isAccessible}
@@ -387,7 +387,7 @@ export default function CampusGraphEditors({
             />
             Accessible
           </label>
-          <label className="inline-flex min-h-12 items-center gap-2 text-xs font-bold text-slate-950">
+          <label className="inline-flex min-h-12 items-center gap-2 text-xs font-semibold text-slate-950">
             <input
               type="checkbox"
               checked={edgeForm.isBlocked}

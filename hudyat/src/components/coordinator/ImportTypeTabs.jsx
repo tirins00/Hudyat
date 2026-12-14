@@ -1,5 +1,3 @@
-import Button from '../ui/Button.jsx';
-
 /**
  * Tab selector for switching between Roster CSV and Class Schedules CSV import panels.
  */
@@ -8,29 +6,39 @@ export default function ImportTypeTabs({ activeTab, onSelectTab, tabs }) {
     <div
       role="tablist"
       aria-label="CSV import types"
-      className="flex flex-wrap gap-3"
+      className="flex w-full gap-6 overflow-x-auto border-b border-slate-200"
     >
-      <Button
+      <button
+        type="button"
         role="tab"
         id="tab-roster"
         aria-selected={activeTab === tabs.ROSTER}
         aria-controls="panel-roster"
-        variant={activeTab === tabs.ROSTER ? 'primary' : 'secondary'}
+        className={`relative -mb-px inline-flex min-h-12 shrink-0 items-center whitespace-nowrap border-b-2 px-1 text-[15px] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal ${
+          activeTab === tabs.ROSTER
+            ? 'border-signal font-semibold text-navy'
+            : 'border-transparent font-medium text-slate-600 hover:text-navy hover:border-slate-300'
+        }`}
         onClick={() => onSelectTab(tabs.ROSTER)}
       >
         1. Roster &amp; Enrollments CSV
-      </Button>
+      </button>
 
-      <Button
+      <button
+        type="button"
         role="tab"
         id="tab-schedules"
         aria-selected={activeTab === tabs.SCHEDULES}
         aria-controls="panel-schedules"
-        variant={activeTab === tabs.SCHEDULES ? 'primary' : 'secondary'}
+        className={`relative -mb-px inline-flex min-h-12 shrink-0 items-center whitespace-nowrap border-b-2 px-1 text-[15px] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal ${
+          activeTab === tabs.SCHEDULES
+            ? 'border-signal font-semibold text-navy'
+            : 'border-transparent font-medium text-slate-600 hover:text-navy hover:border-slate-300'
+        }`}
         onClick={() => onSelectTab(tabs.SCHEDULES)}
       >
         2. Class Schedules CSV
-      </Button>
+      </button>
     </div>
   );
 }

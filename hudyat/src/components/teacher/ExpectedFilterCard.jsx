@@ -19,7 +19,7 @@ export default function ExpectedFilterCard({
         <div className="flex-1">
           <label
             htmlFor="expected-date"
-            className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-1.5"
+            className="block text-sm font-medium text-slate-700 mb-1.5"
           >
             Date
           </label>
@@ -35,7 +35,7 @@ export default function ExpectedFilterCard({
         <div className="flex-1">
           <label
             htmlFor="expected-time"
-            className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-1.5"
+            className="block text-sm font-medium text-slate-700 mb-1.5"
           >
             Time
           </label>

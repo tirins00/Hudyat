@@ -18,7 +18,7 @@ export default function CampusGraphInventory({
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <Card padding="none" className="overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-200 bg-slate-50">
-          <h3 className="text-sm font-extrabold uppercase tracking-wide text-slate-950">
+          <h3 className="text-base font-semibold text-slate-900">
             Map Nodes ({mapNodes.length})
           </h3>
         </div>
@@ -26,17 +26,17 @@ export default function CampusGraphInventory({
           <table className="w-full text-left border-collapse text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/70">
-                <th className="px-3 py-2 text-xs font-extrabold uppercase text-slate-700">
+                <th className="px-3 py-2.5 text-xs font-semibold text-slate-600">
                   Node
                 </th>
-                <th className="px-3 py-2 text-xs font-extrabold uppercase text-slate-700">
+                <th className="px-3 py-2.5 text-xs font-semibold text-slate-600">
                   Type
                 </th>
-                <th className="px-3 py-2 text-xs font-extrabold uppercase text-slate-700">
+                <th className="px-3 py-2.5 text-xs font-semibold text-slate-600">
                   Pos
                 </th>
                 {isAdmin && (
-                  <th className="px-3 py-2 text-right text-xs font-extrabold uppercase text-slate-700">
+                  <th className="px-3 py-2.5 text-right text-xs font-semibold text-slate-600">
                     Actions
                   </th>
                 )}
@@ -46,10 +46,10 @@ export default function CampusGraphInventory({
               {mapNodes.map((n) => (
                 <tr key={n.id}>
                   <td className="px-3 py-2">
-                    <p className="font-bold text-slate-950">{n.id}</p>
+                    <p className="font-semibold text-slate-950">{n.id}</p>
                     <p className="text-xs text-slate-600">{n.label}</p>
                   </td>
-                  <td className="px-3 py-2 font-bold uppercase text-xs">
+                  <td className="px-3 py-2.5 font-semibold text-xs text-slate-600">
                     {n.type} · F{n.floor}
                   </td>
                   <td className="px-3 py-2 text-xs font-mono">
@@ -84,7 +84,7 @@ export default function CampusGraphInventory({
 
       <Card padding="none" className="overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-200 bg-slate-50">
-          <h3 className="text-sm font-extrabold uppercase tracking-wide text-slate-950">
+          <h3 className="text-base font-semibold text-slate-900">
             Map Edges ({mapEdges.length})
           </h3>
         </div>
@@ -92,17 +92,17 @@ export default function CampusGraphInventory({
           <table className="w-full text-left border-collapse text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/70">
-                <th className="px-3 py-2 text-xs font-extrabold uppercase text-slate-700">
+                <th className="px-3 py-2.5 text-xs font-semibold text-slate-600">
                   Connection
                 </th>
-                <th className="px-3 py-2 text-xs font-extrabold uppercase text-slate-700">
+                <th className="px-3 py-2.5 text-xs font-semibold text-slate-600">
                   Weight
                 </th>
-                <th className="px-3 py-2 text-xs font-extrabold uppercase text-slate-700">
+                <th className="px-3 py-2.5 text-xs font-semibold text-slate-600">
                   Flags
                 </th>
                 {isAdmin && (
-                  <th className="px-3 py-2 text-right text-xs font-extrabold uppercase text-slate-700">
+                  <th className="px-3 py-2.5 text-right text-xs font-semibold text-slate-600">
                     Actions
                   </th>
                 )}
@@ -112,7 +112,7 @@ export default function CampusGraphInventory({
               {mapEdges.map((edge) => (
                 <tr key={edge.id}>
                   <td className="px-3 py-2">
-                    <p className="font-bold text-slate-950">
+                    <p className="font-semibold text-slate-950">
                       {edge.fromNodeId}{' '}
                       {edge.bidirectional === false ? '→' : '↔'} {edge.toNodeId}
                     </p>
@@ -120,7 +120,7 @@ export default function CampusGraphInventory({
                       {edge.id}
                     </p>
                   </td>
-                  <td className="px-3 py-2 font-extrabold tabular-nums">
+                  <td className="px-3 py-2 font-semibold tabular-nums">
                     {edge.weight}
                   </td>
                   <td className="px-3 py-2">
@@ -135,7 +135,7 @@ export default function CampusGraphInventory({
                         <StatusBadge status="danger">BLOCKED</StatusBadge>
                       )}
                       {!edge.isLift && !edge.isStair && !edge.isBlocked && (
-                        <span className="text-xs font-bold text-slate-600">
+                        <span className="text-xs font-semibold text-slate-600">
                           Normal
                         </span>
                       )}

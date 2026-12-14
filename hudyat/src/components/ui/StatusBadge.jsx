@@ -43,7 +43,7 @@ const STATUS_META = Object.freeze({
   },
   idle: {
     badgeClass: 'hudyat-badge-idle',
-    dotClass: 'bg-[#475569]',
+    dotClass: 'bg-slate-600',
     icon: 'inactive',
   },
   pending: {

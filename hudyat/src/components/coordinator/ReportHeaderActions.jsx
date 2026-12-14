@@ -12,11 +12,11 @@ export default function ReportHeaderActions({
   return (
     <>
       <Button variant="secondary" onClick={onExportSummaryCsv}>
-        <HudyatIcon name="download" className="h-4 w-4 shrink-0 text-[#0E7490]" />
+        <HudyatIcon name="download" className="h-4 w-4 shrink-0 text-signal" />
         <span>Export Summary CSV</span>
       </Button>
       <Button variant="secondary" onClick={onExportCheckInsCsv}>
-        <HudyatIcon name="download" className="h-4 w-4 shrink-0 text-[#0E7490]" />
+        <HudyatIcon name="download" className="h-4 w-4 shrink-0 text-signal" />
         <span>Export Student List CSV</span>
       </Button>
       <Button variant="primary" onClick={onPrint}>

@@ -7,12 +7,12 @@ import HudyatIcon from '../ui/HudyatIcon.jsx';
 export default function DrillHeaderActions() {
   return (
     <>
-      <Button to="/alert" variant="evacuate">
-        <HudyatIcon name="warning" className="h-4 w-4 shrink-0" />
-        <span>Visual Alert Screen</span>
+      <Button to="/alert" variant="secondary">
+        <HudyatIcon name="warning" className="h-4 w-4 shrink-0 text-signal" />
+        <span>Alert Screen</span>
       </Button>
       <Button to="/steps" variant="secondary">
-        <HudyatIcon name="check-circle" className="h-4 w-4 shrink-0 text-[#0E7490]" />
+        <HudyatIcon name="check-circle" className="h-4 w-4 shrink-0 text-signal" />
         <span>Step Confirmation</span>
       </Button>
     </>

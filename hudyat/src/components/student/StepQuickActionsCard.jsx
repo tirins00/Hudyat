@@ -20,7 +20,7 @@ export default function StepQuickActionsCard() {
       padding="compact"
       className="space-y-2.5"
     >
-      <p className="text-xs font-bold text-[#475569]">Quick Drill Actions</p>
+      <p className="text-xs font-semibold text-slate-600">Quick Drill Actions</p>
 
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5">
         <Button
@@ -29,7 +29,7 @@ export default function StepQuickActionsCard() {
           fullWidth
           className="hidden lg:inline-flex"
         >
-          <HudyatIcon name="pin" className="h-4 w-4 shrink-0 text-[#0E7490]" />
+          <HudyatIcon name="pin" className="h-4 w-4 shrink-0 text-signal" />
           <span>View Evacuation Route</span>
         </Button>
 
@@ -39,7 +39,7 @@ export default function StepQuickActionsCard() {
           fullWidth
           className="px-3 text-sm"
         >
-          <HudyatIcon name="users" className="h-4 w-4 shrink-0 text-[#0B2545]" />
+          <HudyatIcon name="users" className="h-4 w-4 shrink-0 text-navy" />
           <span className="truncate">Classmate</span>
         </Button>
 

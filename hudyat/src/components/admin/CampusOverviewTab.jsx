@@ -26,7 +26,7 @@ export default function CampusOverviewTab({
       <Card className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-lg font-extrabold text-slate-950">
+            <h2 className="text-lg font-bold text-slate-950">
               Campus Graph Readiness ({campusId})
             </h2>
             <p className="text-sm font-medium text-slate-700">
@@ -48,7 +48,7 @@ export default function CampusOverviewTab({
         </div>
 
         {!graphAudit ? (
-          <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-bold text-amber-950">
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-semibold text-amber-950">
             No map nodes exist yet for campus <strong>{campusId}</strong>.{' '}
             {isAdmin
               ? `Click "Seed CIT-U Sample Campus" to load ${CIT_U_SEED_DATA.mapNodes.length} nodes and ${CIT_U_SEED_DATA.mapEdges.length} edges, or add nodes manually in the Map Graph tab.`
@@ -96,7 +96,7 @@ export default function CampusOverviewTab({
           <div>
             <label
               htmlFor="campus-name"
-              className="block text-sm font-bold text-slate-900 mb-1"
+              className="block text-sm font-semibold text-slate-900 mb-1"
             >
               Campus Name
             </label>
@@ -117,7 +117,7 @@ export default function CampusOverviewTab({
           <div>
             <label
               htmlFor="campus-code"
-              className="block text-sm font-bold text-slate-900 mb-1"
+              className="block text-sm font-semibold text-slate-900 mb-1"
             >
               Campus Code
             </label>
@@ -137,7 +137,7 @@ export default function CampusOverviewTab({
           <div>
             <label
               htmlFor="campus-address"
-              className="block text-sm font-bold text-slate-900 mb-1"
+              className="block text-sm font-semibold text-slate-900 mb-1"
             >
               Address
             </label>
@@ -175,7 +175,7 @@ export default function CampusOverviewTab({
             <div>
               <label
                 htmlFor="policy-dch"
-                className="block text-sm font-bold text-slate-900 mb-1"
+                className="block text-sm font-semibold text-slate-900 mb-1"
               >
                 DCH Duration (seconds)
               </label>
@@ -193,14 +193,14 @@ export default function CampusOverviewTab({
                     dchDurationSec: e.target.value,
                   })
                 }
-                className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-950 disabled:bg-slate-100"
+                className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-950 disabled:bg-slate-100"
               />
             </div>
 
             <div>
               <label
                 htmlFor="policy-flash"
-                className="block text-sm font-bold text-slate-900 mb-1"
+                className="block text-sm font-semibold text-slate-900 mb-1"
               >
                 Max Flash Rate (Hz, strictly &lt; 3)
               </label>
@@ -219,7 +219,7 @@ export default function CampusOverviewTab({
                     maxFlashHz: e.target.value,
                   })
                 }
-                className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-950 disabled:bg-slate-100"
+                className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-950 disabled:bg-slate-100"
               />
             </div>
           </div>
@@ -227,7 +227,7 @@ export default function CampusOverviewTab({
           <div>
             <label
               htmlFor="policy-assembly"
-              className="block text-sm font-bold text-slate-900 mb-1"
+              className="block text-sm font-semibold text-slate-900 mb-1"
             >
               Default Assembly Node
             </label>
@@ -241,7 +241,7 @@ export default function CampusOverviewTab({
                   defaultAssemblyNodeId: e.target.value,
                 })
               }
-              className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-950 disabled:bg-slate-100"
+              className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-950 disabled:bg-slate-100"
             >
               <option value="">Auto (Nearest Assembly)</option>
               {assemblyNodes.map((n) => (
@@ -253,7 +253,7 @@ export default function CampusOverviewTab({
           </div>
 
           <div className="space-y-2">
-            <label className="flex min-h-12 items-center gap-3 text-sm font-bold text-slate-950 cursor-pointer">
+            <label className="flex min-h-12 items-center gap-3 text-sm font-semibold text-slate-950 cursor-pointer">
               <input
                 type="checkbox"
                 disabled={!isAdmin}
@@ -269,7 +269,7 @@ export default function CampusOverviewTab({
               Allow peer-assisted check-in
             </label>
 
-            <label className="flex min-h-12 items-center gap-3 text-sm font-bold text-slate-950 cursor-pointer">
+            <label className="flex min-h-12 items-center gap-3 text-sm font-semibold text-slate-950 cursor-pointer">
               <input
                 type="checkbox"
                 disabled={!isAdmin}
