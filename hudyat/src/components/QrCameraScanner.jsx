@@ -85,23 +85,23 @@ export default function QrCameraScanner({
 
   return (
     <div className="space-y-3">
-      <div className="relative rounded-xl border-2 border-[#0B2545]/20 bg-[#0B2545]/[0.04] p-4 sm:p-5 flex flex-col items-center justify-center min-h-[176px] sm:min-h-[248px]">
+      <div className="relative rounded-xl border border-dashed border-slate-400 bg-slate-50 p-4 sm:p-5 flex flex-col items-center justify-center min-h-[176px] sm:min-h-[248px]">
         {/* Crisp viewfinder corner brackets */}
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-3 left-3 h-6 w-6 rounded-tl-md border-t-[3px] border-l-[3px] border-[#0E7490]"
+          className="pointer-events-none absolute top-3 left-3 h-6 w-6 rounded-tl-md border-t-[3px] border-l-[3px] border-signal"
         />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-3 right-3 h-6 w-6 rounded-tr-md border-t-[3px] border-r-[3px] border-[#0E7490]"
+          className="pointer-events-none absolute top-3 right-3 h-6 w-6 rounded-tr-md border-t-[3px] border-r-[3px] border-signal"
         />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-3 left-3 h-6 w-6 rounded-bl-md border-b-[3px] border-l-[3px] border-[#0E7490]"
+          className="pointer-events-none absolute bottom-3 left-3 h-6 w-6 rounded-bl-md border-b-[3px] border-l-[3px] border-signal"
         />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-3 right-3 h-6 w-6 rounded-br-md border-b-[3px] border-r-[3px] border-[#0E7490]"
+          className="pointer-events-none absolute bottom-3 right-3 h-6 w-6 rounded-br-md border-b-[3px] border-r-[3px] border-signal"
         />
 
         <div
@@ -112,11 +112,11 @@ export default function QrCameraScanner({
           <div className="flex flex-col items-center gap-2.5 text-center max-w-xs">
             <span
               aria-hidden="true"
-              className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#0B2545] text-white"
+              className="flex h-12 w-12 items-center justify-center rounded-xl bg-navy text-white"
             >
               <HudyatIcon name="qr" className="h-6 w-6" />
             </span>
-            <p className="text-base sm:text-sm font-medium text-[#475569]">
+            <p className="text-base sm:text-sm font-medium text-slate-600">
               {idleHint}
             </p>
           </div>

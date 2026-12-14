@@ -49,10 +49,10 @@ export default function CampusGraphPreviewCard({
     <Card className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-extrabold text-slate-950">
+          <h2 className="text-lg font-bold text-slate-950">
             Interactive Graph Preview &amp; Dijkstra Test
           </h2>
-          <p className="text-xs font-bold text-slate-600">{helperSubtitle}</p>
+          <p className="text-xs font-semibold text-slate-600">{helperSubtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -61,7 +61,7 @@ export default function CampusGraphPreviewCard({
               aria-label="Map building filter"
               value={selectedBuilding}
               onChange={(e) => onSelectedBuildingChange(e.target.value)}
-              className="hudyat-input w-auto text-xs font-bold"
+              className="hudyat-input w-auto text-xs font-semibold"
             >
               {buildings.length === 0 ? (
                 <option value="">No buildings yet</option>
@@ -79,7 +79,7 @@ export default function CampusGraphPreviewCard({
             aria-label="Map floor filter"
             value={String(selectedFloor)}
             onChange={(e) => onSelectedFloorChange(e.target.value)}
-            className="hudyat-input w-auto text-xs font-bold"
+            className="hudyat-input w-auto text-xs font-semibold"
           >
             {floors.length === 0 ? (
               <option value="1">Floor 1</option>
@@ -96,7 +96,7 @@ export default function CampusGraphPreviewCard({
             aria-label="Test start node"
             value={testStartNodeId}
             onChange={(e) => onTestStartNodeChange(e.target.value)}
-            className="hudyat-input w-auto text-xs font-bold"
+            className="hudyat-input w-auto text-xs font-semibold"
           >
             <option value="">No Route Overlay</option>
             {mapNodes
@@ -189,7 +189,7 @@ export default function CampusGraphPreviewCard({
       />
 
       {testBlockedIds.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-red-950">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-red-950">
           <span>Simulated blocked nodes: {testBlockedIds.join(', ')}</span>
           <Button variant="secondary" size="sm" onClick={onClearTestBlocked}>
             Clear Simulated Blocks

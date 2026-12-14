@@ -35,26 +35,26 @@ export default function DrillPhaseTracker({
                   ? activeBorder
                   : isDone
                     ? 'border-[#15803D]/35 bg-[#F0FDF4]'
-                    : 'border-[#E2E8F0] bg-white text-[#475569]'
+                    : 'border-slate-200 bg-white text-slate-600'
               }`}
             >
               <div className="flex items-center gap-3 min-w-0">
                 <span
-                  className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-extrabold tabular-nums ${
+                  className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums ${
                     isDone
                       ? 'bg-[#15803D] text-white'
                       : isCurrent
                         ? activeCircle
-                        : 'bg-[#CBD5E1] text-[#334155]'
+                        : 'bg-slate-300 text-slate-700'
                   }`}
                 >
                   {idx + 1}
                 </span>
                 <div className="min-w-0">
-                  <div className="text-sm font-bold text-[#0F172A] truncate">
+                  <div className="text-sm font-semibold text-slate-900 truncate">
                     {phaseLabels[phase] || phase}
                   </div>
-                  <div className="text-xs font-medium text-[#475569]">
+                  <div className="text-xs font-medium text-slate-600">
                     {isConcluded
                       ? 'Drill Concluded'
                       : isDone

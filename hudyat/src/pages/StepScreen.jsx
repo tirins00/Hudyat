@@ -7,7 +7,7 @@ import EvacuationCheckInCard from '../components/student/EvacuationCheckInCard.j
 import StepDrillBanner from '../components/student/StepDrillBanner.jsx';
 import StepQuickActionsCard from '../components/student/StepQuickActionsCard.jsx';
 import StepSavedBanner from '../components/student/StepSavedBanner.jsx';
-import EmptyStateCard from '../components/ui/EmptyStateCard.jsx';
+import StatusBoard from '../components/ui/StatusBoard.jsx';
 import ErrorBanner from '../components/ui/ErrorBanner.jsx';
 import PageStack from '../components/ui/PageStack.jsx';
 import { db } from '../firebase/config.js';
@@ -389,14 +389,16 @@ export default function StepScreen({
         <StepSavedBanner saved={saved} />
 
         {!drill ? (
-          <EmptyStateCard
+          <StatusBoard
+            status="Standby"
             title="No Active Drill"
-            description="When a campus earthquake drill begins, safety confirmation and assembly check-in controls will appear here automatically."
+            description="When a drill begins your phone will alert you, and the Drop, Cover & Hold confirmation and assembly check-in will appear here."
           />
         ) : phase === DRILL_PHASES.ENDED ? (
-          <EmptyStateCard
-            tone="success"
-            title="All Clear — Drill Ended"
+          <StatusBoard
+            tone="safe"
+            status="All Clear"
+            title="Drill Ended"
             description="This drill has concluded. Follow coordinator instructions to return to classrooms."
           />
         ) : phase === DRILL_PHASES.DCH ? (

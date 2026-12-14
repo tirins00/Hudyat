@@ -24,10 +24,10 @@ export default function StepSavedBanner({ saved }) {
           <HudyatIcon name="check-circle" className="h-6 w-6" />
         </span>
         <div>
-          <p className="text-xs font-bold text-[#15803D]">
+          <p className="text-xs font-semibold text-[#15803D]">
             Safe Arrival &amp; Check-In Recorded
           </p>
-          <p className="text-base font-bold text-[#0F172A]">
+          <p className="text-base font-semibold text-slate-900">
             Status: {saved.status}
             {saved.nodeId || saved.currentNodeId
               ? ` · Assembly Area: ${saved.nodeId || saved.currentNodeId}`

@@ -37,14 +37,14 @@ export default function AssistedRosterTable({
       >
         <div
           aria-hidden="true"
-          className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#0B2545]/10 text-[#0B2545]"
+          className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-navy/10 text-navy"
         >
           <HudyatIcon name="users" className="h-6 w-6" />
         </div>
-        <p className="text-base font-bold text-[#0F172A]">
+        <p className="text-base font-semibold text-slate-900">
           Search by student name or student number to check in a student
         </p>
-        <p className="text-base sm:text-sm font-normal text-[#475569]">
+        <p className="text-base sm:text-sm font-normal text-slate-600">
           Enter a name or student ID above to display matching records.
         </p>
       </Card>
@@ -60,7 +60,7 @@ export default function AssistedRosterTable({
       className="overflow-hidden"
     >
       {students.length > 0 && (
-        <div className="border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5 text-xs font-semibold text-[#475569] tabular-nums hudyat-tabular">
+        <div className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-600 tabular-nums hudyat-tabular">
           {pagination.totalPages > 1
             ? `Showing ${pagination.startItem}–${pagination.endItem} of ${pagination.totalItems} matching students`
             : `${pagination.totalItems} matching ${pagination.totalItems === 1 ? 'student' : 'students'}`}
@@ -70,24 +70,24 @@ export default function AssistedRosterTable({
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#475569]">
-              <th scope="col" className="py-3.5 px-4 text-xs font-bold">
+            <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
+              <th scope="col" className="py-3.5 px-4 text-xs font-semibold">
                 Name
               </th>
-              <th scope="col" className="py-3.5 px-4 text-xs font-bold">
+              <th scope="col" className="py-3.5 px-4 text-xs font-semibold">
                 Status
               </th>
-              <th scope="col" className="py-3.5 px-4 text-xs font-bold">
+              <th scope="col" className="py-3.5 px-4 text-xs font-semibold">
                 Action
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E2E8F0] text-[#0F172A]">
+          <tbody className="divide-y divide-slate-200 text-slate-900">
             {pagination.items.length === 0 ? (
               <tr>
                 <td
                   colSpan={3}
-                  className="py-6 px-4 text-center text-sm font-medium text-[#475569]"
+                  className="py-6 px-4 text-center text-sm font-medium text-slate-600"
                 >
                   No matching students found in campus roster.
                 </td>
@@ -103,13 +103,13 @@ export default function AssistedRosterTable({
                   student.studentNumber || student.studentNo || '';
 
                 return (
-                  <tr key={student.uid} className="hover:bg-[#F8FAFC]">
+                  <tr key={student.uid} className="hover:bg-slate-50">
                     <td className="py-3.5 px-4">
-                      <p className="text-base sm:text-sm font-bold text-[#0F172A]">
+                      <p className="text-base sm:text-sm font-semibold text-slate-900">
                         {student.displayName}
                       </p>
                       {studentIdText && (
-                        <p className="text-xs font-mono font-medium text-[#475569] tabular-nums">
+                        <p className="text-xs font-mono font-medium text-slate-600 tabular-nums">
                           {studentIdText}
                         </p>
                       )}

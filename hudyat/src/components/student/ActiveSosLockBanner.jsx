@@ -25,7 +25,7 @@ export default function ActiveSosLockBanner({ activeSos }) {
       className="border-2 border-[#B91C1C] bg-[#FEF2F2] space-y-1.5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex items-start gap-2 text-sm font-bold text-[#7F1D1D]">
+        <p className="flex items-start gap-2 text-sm font-semibold text-[#7F1D1D]">
           <HudyatIcon
             name="sos-bell"
             className="mt-0.5 h-5 w-5 shrink-0 text-[#B91C1C]"

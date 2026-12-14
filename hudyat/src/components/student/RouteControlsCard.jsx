@@ -42,7 +42,7 @@ export default function RouteControlsCard({
         <div className="min-w-0">
           <label
             htmlFor="route-start-node"
-            className="block text-[11px] sm:text-xs font-bold text-[#475569] mb-1 truncate"
+            className="block text-[11px] sm:text-xs font-semibold text-slate-600 mb-1 truncate"
           >
             Current Location (No GPS)
           </label>
@@ -65,7 +65,7 @@ export default function RouteControlsCard({
         <div className="min-w-0">
           <label
             htmlFor="route-target-node"
-            className="block text-[11px] sm:text-xs font-bold text-[#475569] mb-1 truncate"
+            className="block text-[11px] sm:text-xs font-semibold text-slate-600 mb-1 truncate"
           >
             Assembly Destination
           </label>
@@ -91,16 +91,16 @@ export default function RouteControlsCard({
           type="button"
           onClick={() => setShowMobileOptions((prev) => !prev)}
           aria-expanded={showMobileOptions}
-          className="inline-flex min-h-12 flex-1 items-center justify-between gap-2 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-1.5 text-xs font-bold text-[#0B2545] cursor-pointer"
+          className="inline-flex min-h-12 flex-1 items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-navy cursor-pointer"
         >
           <span className="inline-flex items-center gap-1.5">
-            <HudyatIcon name="warning" className="h-4 w-4 text-[#0E7490]" />
+            <HudyatIcon name="warning" className="h-4 w-4 text-signal" />
             <span>
               Options &amp; Blocked Exits
               {blockedNodeIds.length > 0 ? ` (${blockedNodeIds.length})` : ''}
             </span>
           </span>
-          <span aria-hidden="true" className="text-[#0E7490]">
+          <span aria-hidden="true" className="text-signal">
             {showMobileOptions ? 'Hide ▲' : 'Show ▼'}
           </span>
         </button>
@@ -112,13 +112,13 @@ export default function RouteControlsCard({
           showMobileOptions ? 'block' : 'hidden md:block'
         } space-y-3.5`}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2.5 md:pt-3 md:border-t md:border-[#E2E8F0]">
-          <label className="inline-flex min-h-12 items-center gap-2.5 cursor-pointer text-xs sm:text-sm font-bold text-[#0F172A] rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 md:pt-3 md:border-t md:border-slate-200">
+          <label className="inline-flex min-h-12 items-center gap-2.5 cursor-pointer text-xs sm:text-sm font-semibold text-slate-900 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2">
             <input
               type="checkbox"
               checked={accessibleOnly}
               onChange={(e) => onAccessibleOnlyChange(e.target.checked)}
-              className="h-5 w-5 rounded border-[#0B2545] accent-[#0B2545]"
+              className="h-5 w-5 rounded border-navy accent-navy"
             />
             Step-free accessible route only (avoid stairs)
           </label>
@@ -137,7 +137,7 @@ export default function RouteControlsCard({
         </div>
 
         {showQrPanel && (
-          <div className="space-y-2.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-3">
+          <div className="space-y-2.5 rounded-xl border border-slate-300 bg-slate-50 p-3">
             <form
               onSubmit={onApplyQrLocation}
               className="flex flex-col sm:flex-row gap-2"
@@ -167,9 +167,9 @@ export default function RouteControlsCard({
           </div>
         )}
 
-        <div className="pt-3 border-t border-[#E2E8F0] space-y-2">
+        <div className="pt-3 border-t border-slate-200 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-bold text-[#475569]">
+            <p className="text-xs font-semibold text-slate-600">
               Blocked Exits / Hazard Rerouting
               {activeBuildingLabel ? ` — ${activeBuildingLabel}` : ''}
             </p>
@@ -185,7 +185,7 @@ export default function RouteControlsCard({
           </div>
 
           {blockableNodes.length === 0 ? (
-            <p className="text-sm font-medium text-[#475569]">
+            <p className="text-sm font-medium text-slate-600">
               No corridors, stairs, or exits configured for{' '}
               {activeBuildingLabel || 'this location'} yet.
             </p>

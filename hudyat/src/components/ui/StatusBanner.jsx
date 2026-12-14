@@ -2,17 +2,17 @@ import HudyatIcon from './HudyatIcon.jsx';
 
 const TONE_META = Object.freeze({
   info: {
-    classes: 'border-[#0E7490]/35 bg-[#F0F9FF] text-[#0B2545]',
-    iconColor: 'text-[#0E7490]',
+    classes: 'border-signal/25 bg-signal-wash text-navy',
+    iconColor: 'text-signal',
     icon: 'shield',
   },
   warning: {
-    classes: 'border-[#D97706]/50 bg-[#FFFBEB] text-[#111827]',
+    classes: 'border-[#D97706]/40 bg-[#FFFBEB] text-[#111827]',
     iconColor: 'text-[#B45309]',
     icon: 'warning',
   },
   success: {
-    classes: 'border-[#15803D]/35 bg-[#F0FDF4] text-[#14532D]',
+    classes: 'border-[#15803D]/30 bg-[#F0FDF4] text-[#14532D]',
     iconColor: 'text-[#15803D]',
     icon: 'check-circle',
   },
@@ -36,7 +36,7 @@ export default function StatusBanner({
   return (
     <div
       role="status"
-      className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-base sm:text-sm font-semibold ${meta.classes} ${className}`.trim()}
+      className={`flex items-start gap-3 rounded-lg border px-4 py-3 text-[15px] sm:text-sm font-medium ${meta.classes} ${className}`.trim()}
     >
       <HudyatIcon
         name={meta.icon}

@@ -20,25 +20,25 @@ export default function EmptyStateCard({
     icon || (tone === 'success' ? 'check-circle' : 'shield');
   const iconWrapClass =
     tone === 'success'
-      ? 'bg-[#15803D] text-white'
-      : 'bg-[#0B2545]/10 text-[#0B2545]';
+      ? 'text-[#15803D]'
+      : 'text-slate-400';
 
   return (
     <Card
       tone={tone}
-      className={`text-center py-8 px-6 space-y-3 ${className}`.trim()}
+      className={`text-center py-10 px-6 space-y-2 ${className}`.trim()}
     >
       <div
         aria-hidden="true"
-        className={`mx-auto flex h-12 w-12 items-center justify-center rounded-full ${iconWrapClass}`}
+        className={`mx-auto mb-1 flex h-10 w-10 items-center justify-center ${iconWrapClass}`}
       >
-        <HudyatIcon name={iconName} className="h-6 w-6" />
+        <HudyatIcon name={iconName} className="h-8 w-8" />
       </div>
       {title && (
-        <h2 className="text-lg font-bold text-[#0F172A]">{title}</h2>
+        <h2 className="text-xl font-bold text-navy">{title}</h2>
       )}
       {description && (
-        <p className="text-base sm:text-sm font-normal text-[#475569] max-w-md mx-auto">
+        <p className="text-[15px] sm:text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
           {description}
         </p>
       )}

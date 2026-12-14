@@ -198,7 +198,7 @@ export default function AlertScreen({
       fullBleedClassName={copy.floodClass}
       hidePageHeader
     >
-      <div className="mx-auto flex min-h-[calc(100vh-7.5rem)] max-w-2xl flex-col justify-between px-3 py-3.5 sm:px-6 sm:py-8 gap-3 sm:gap-6">
+      <div className="mx-auto flex min-h-[calc(100dvh-9.25rem-var(--hudyat-sat)-var(--hudyat-sab))] max-w-2xl flex-col justify-between px-3 py-3.5 sm:px-6 sm:py-8 gap-3 sm:gap-6">
         <AlertPhaseCard
           drill={drill}
           phase={phase}

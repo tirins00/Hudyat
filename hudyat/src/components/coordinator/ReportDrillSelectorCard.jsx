@@ -22,7 +22,7 @@ export default function ReportDrillSelectorCard({
       <div className="flex-1">
         <label
           htmlFor="report-drill-select"
-          className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-1.5"
+          className="block text-sm font-medium text-slate-700 mb-1.5"
         >
           Select Drill
         </label>
@@ -30,7 +30,7 @@ export default function ReportDrillSelectorCard({
           id="report-drill-select"
           value={selectedValue}
           onChange={(e) => onSelectChange(e.target.value)}
-          className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-950 focus:border-slate-900 focus:outline-none"
+          className="w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-950 focus:border-slate-900 focus:outline-none"
         >
           {drills.length === 0 && (
             <option value="">No recorded Firestore drills yet</option>

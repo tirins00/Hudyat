@@ -3,7 +3,7 @@ import AppShell from '../components/AppShell.jsx';
 import SosSheet from '../components/SosSheet.jsx';
 import SosHeaderActions from '../components/student/SosHeaderActions.jsx';
 import SosLiveContextCard from '../components/student/SosLiveContextCard.jsx';
-import EmptyStateCard from '../components/ui/EmptyStateCard.jsx';
+import StatusBoard from '../components/ui/StatusBoard.jsx';
 import PageStack from '../components/ui/PageStack.jsx';
 import StatusBanner from '../components/ui/StatusBanner.jsx';
 import { usePreferences } from '../context/preferencesStore.js';
@@ -162,9 +162,10 @@ export function SosPage({ drillService = DrillService } = {}) {
         )}
 
         {!useDemoMode && !hasActiveDrill ? (
-          <EmptyStateCard
+          <StatusBoard
+            status="Standby"
             title="No Active Drill"
-            description="Emergency SOS alerts automatically attach to the active campus drill so coordinators see them immediately on the Headcount Board. No active drill is currently running for your campus."
+            description="SOS alerts attach to the active campus drill so coordinators see them on the Headcount Board right away. Nothing is running for your campus at the moment."
           />
         ) : (
           <SosSheet

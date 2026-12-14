@@ -35,7 +35,7 @@ export default function DchConfirmationCard({
           <HudyatIcon name="shield" className="h-6 w-6" />
         </span>
         <div>
-          <h2 className="text-xl font-extrabold text-[#111827]">
+          <h2 className="text-xl font-bold text-[#111827]">
             1-Tap Safety Confirmation
           </h2>
           <p className="mt-1 text-base sm:text-sm font-medium text-[#1F2937]">
@@ -63,7 +63,7 @@ export default function DchConfirmationCard({
         fullWidth
         disabled={submitting || sosLocked}
         onClick={onConfirm}
-        className="min-h-14 text-base font-extrabold"
+        className="min-h-14 text-base font-semibold"
       >
         {sosLocked
           ? 'Confirmation Paused (Active SOS Pending)'

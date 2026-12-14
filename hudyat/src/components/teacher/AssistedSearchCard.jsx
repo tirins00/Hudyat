@@ -12,7 +12,7 @@ export default function AssistedSearchCard({ value, onChange }) {
     >
       <label
         htmlFor="assisted-search"
-        className="block text-xs font-extrabold uppercase tracking-wider text-slate-700"
+        className="block text-sm font-medium text-slate-700"
       >
         Search student name or number
       </label>

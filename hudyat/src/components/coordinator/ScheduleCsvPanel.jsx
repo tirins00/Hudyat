@@ -31,12 +31,12 @@ export default function ScheduleCsvPanel({
       className="space-y-6"
     >
       <div>
-        <h2 className="text-xl font-bold text-[#0F172A]">
+        <h2 className="text-xl font-bold text-slate-900">
           2. Class Schedules CSV
         </h2>
-        <p className="mt-1 text-sm font-normal text-[#475569]">
+        <p className="mt-1 text-sm font-normal text-slate-600">
           Required columns:{' '}
-          <code className="rounded bg-[#F1F5F9] px-1.5 py-0.5 font-mono font-bold text-[#0B2545]">
+          <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono font-semibold text-navy">
             sectionName, day, start, end, roomId
           </code>{' '}
           (days: MON–SAT, 24-hour HH:MM)
@@ -46,7 +46,7 @@ export default function ScheduleCsvPanel({
       <div>
         <label
           htmlFor="schedule-csv-upload"
-          className="block text-sm font-semibold text-[#0F172A] mb-2"
+          className="block text-sm font-semibold text-slate-900 mb-2"
         >
           Select Class Schedules CSV file
         </label>
@@ -55,7 +55,7 @@ export default function ScheduleCsvPanel({
           type="file"
           accept=".csv,text/csv"
           onChange={onFileChange}
-          className="block w-full min-h-12 rounded-xl border border-[#CBD5E1] bg-white px-3 py-2 text-sm font-medium text-[#0F172A] file:mr-4 file:min-h-10 file:rounded-lg file:border-0 file:bg-[#0B2545] file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-[#133663] cursor-pointer"
+          className="block w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 file:mr-4 file:min-h-10 file:rounded-lg file:border-0 file:bg-navy file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-navy-soft cursor-pointer"
         />
       </div>
 
@@ -64,7 +64,7 @@ export default function ScheduleCsvPanel({
 
       {fileName && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-sm font-semibold text-[#0F172A]">
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-900">
             <span>File: {fileName}</span>
             <StatusBadge status="safe" className="tabular-nums hudyat-tabular">
               Valid rows: {rows.length}
@@ -91,39 +91,39 @@ export default function ScheduleCsvPanel({
 
           {rows.length > 0 && (
             <div>
-              <h3 className="text-xs font-bold text-[#475569] mb-2 tabular-nums hudyat-tabular">
+              <h3 className="text-xs font-bold text-slate-600 mb-2 tabular-nums hudyat-tabular">
                 Preview — Showing {previewRows.length} of {rows.length} rows
               </h3>
-              <div className="overflow-x-auto rounded-xl border border-[#E2E8F0]">
+              <div className="overflow-x-auto rounded-xl border border-slate-200">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#475569]">
-                      <th className="px-3 py-2.5 text-xs font-bold">Section</th>
-                      <th className="px-3 py-2.5 text-xs font-bold">Day</th>
-                      <th className="px-3 py-2.5 text-xs font-bold">Start</th>
-                      <th className="px-3 py-2.5 text-xs font-bold">End</th>
-                      <th className="px-3 py-2.5 text-xs font-bold">Room ID</th>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                      <th className="px-3 py-2.5 text-xs font-semibold">Section</th>
+                      <th className="px-3 py-2.5 text-xs font-semibold">Day</th>
+                      <th className="px-3 py-2.5 text-xs font-semibold">Start</th>
+                      <th className="px-3 py-2.5 text-xs font-semibold">End</th>
+                      <th className="px-3 py-2.5 text-xs font-semibold">Room ID</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E2E8F0] text-sm">
+                  <tbody className="divide-y divide-slate-200 text-sm">
                     {previewRows.map((row, idx) => (
                       <tr
                         key={`${row.sectionName}-${row.day}-${row.start}-${idx}`}
-                        className="hover:bg-[#F8FAFC]"
+                        className="hover:bg-slate-50"
                       >
-                        <td className="px-3 py-2.5 font-bold text-[#0F172A]">
+                        <td className="px-3 py-2.5 font-semibold text-slate-900">
                           {row.sectionName}
                         </td>
-                        <td className="px-3 py-2.5 font-semibold text-[#334155]">
+                        <td className="px-3 py-2.5 font-semibold text-slate-700">
                           {row.day}
                         </td>
-                        <td className="px-3 py-2.5 font-medium text-[#475569] tabular-nums hudyat-tabular">
+                        <td className="px-3 py-2.5 font-medium text-slate-600 tabular-nums hudyat-tabular">
                           {row.start}
                         </td>
-                        <td className="px-3 py-2.5 font-medium text-[#475569] tabular-nums hudyat-tabular">
+                        <td className="px-3 py-2.5 font-medium text-slate-600 tabular-nums hudyat-tabular">
                           {row.end}
                         </td>
-                        <td className="px-3 py-2.5 font-bold text-[#0B2545]">
+                        <td className="px-3 py-2.5 font-semibold text-navy">
                           {row.roomId}
                         </td>
                       </tr>

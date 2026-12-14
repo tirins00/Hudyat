@@ -15,7 +15,7 @@ export default function SosLiveContextCard({
       padding="compact"
       className="grid grid-cols-1 sm:grid-cols-2 gap-3"
     >
-      <label className="flex flex-col gap-1 text-xs font-bold text-slate-800">
+      <label className="flex flex-col gap-1 text-xs font-semibold text-slate-800">
         <span>Drill ID</span>
         <input
           type="text"
@@ -25,7 +25,7 @@ export default function SosLiveContextCard({
           className="min-h-12 px-3 rounded-xl border border-slate-300 text-sm font-mono text-slate-950"
         />
       </label>
-      <label className="flex flex-col gap-1 text-xs font-bold text-slate-800">
+      <label className="flex flex-col gap-1 text-xs font-semibold text-slate-800">
         <span>Student UID</span>
         <input
           type="text"

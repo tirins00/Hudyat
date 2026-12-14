@@ -12,15 +12,15 @@ export default function ReportBreakdownGrid({
       <Card title="Check-In Method Breakdown" className="space-y-3.5">
         {methodBreakdown.map((item) => (
           <div key={item.method} className="space-y-1.5">
-            <div className="flex justify-between text-sm font-bold text-[#0F172A]">
+            <div className="flex justify-between text-sm font-semibold text-slate-900">
               <span>{item.label}</span>
               <span className="tabular-nums hudyat-tabular">
                 {item.count} ({item.percent}%)
               </span>
             </div>
-            <div className="h-3 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+            <div className="h-3 w-full overflow-hidden rounded-full bg-slate-200">
               <div
-                className="h-full rounded-full bg-[#0E7490] transition-all"
+                className="h-full rounded-full bg-signal transition-all"
                 style={{ width: `${Math.min(100, item.percent)}%` }}
               />
             </div>
@@ -30,34 +30,34 @@ export default function ReportBreakdownGrid({
 
       <Card title="Assembly Area Utilization">
         {assemblyBreakdown.length === 0 ? (
-          <p className="text-sm font-medium text-[#475569]">
+          <p className="text-sm font-medium text-slate-600">
             No check-ins recorded yet.
           </p>
         ) : (
           <table className="w-full text-left border-collapse text-sm">
             <thead>
-              <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC]">
-                <th className="px-3 py-2.5 text-xs font-bold text-[#475569]">
+              <tr className="border-b border-slate-200 bg-slate-50">
+                <th className="px-3 py-2.5 text-xs font-semibold text-slate-600">
                   Assembly Zone
                 </th>
-                <th className="px-3 py-2.5 text-right text-xs font-bold text-[#475569]">
+                <th className="px-3 py-2.5 text-right text-xs font-semibold text-slate-600">
                   Check-Ins
                 </th>
-                <th className="px-3 py-2.5 text-right text-xs font-bold text-[#475569]">
+                <th className="px-3 py-2.5 text-right text-xs font-semibold text-slate-600">
                   Share
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E8F0]">
+            <tbody className="divide-y divide-slate-200">
               {assemblyBreakdown.map((asm) => (
-                <tr key={asm.assemblyNodeId} className="hover:bg-[#F8FAFC]">
-                  <td className="px-3 py-2.5 font-bold text-[#0F172A]">
+                <tr key={asm.assemblyNodeId} className="hover:bg-slate-50">
+                  <td className="px-3 py-2.5 font-semibold text-slate-900">
                     {asm.label}
                   </td>
-                  <td className="px-3 py-2.5 text-right font-extrabold tabular-nums hudyat-tabular text-[#0B2545]">
+                  <td className="px-3 py-2.5 text-right font-semibold tabular-nums hudyat-tabular text-navy">
                     {asm.count}
                   </td>
-                  <td className="px-3 py-2.5 text-right font-bold tabular-nums hudyat-tabular text-[#475569]">
+                  <td className="px-3 py-2.5 text-right font-semibold tabular-nums hudyat-tabular text-slate-600">
                     {asm.sharePercent}%
                   </td>
                 </tr>

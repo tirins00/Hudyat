@@ -16,7 +16,7 @@ export default function ExpectedGroupsTable({
       {!hasSchedules && (
         <div
           role="status"
-          className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-950"
+          className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-950"
         >
           No class schedules have been imported yet. All active students are
           currently grouped under &ldquo;Not in class&rdquo;.
@@ -43,19 +43,19 @@ export default function ExpectedGroupsTable({
               <tr className="border-b border-slate-200 bg-slate-50">
                 <th
                   scope="col"
-                  className="px-4 py-3.5 text-xs font-extrabold uppercase tracking-wider text-slate-700"
+                  className="px-4 py-3 text-xs font-semibold text-slate-600"
                 >
                   Group
                 </th>
                 <th
                   scope="col"
-                  className="px-4 py-3.5 text-xs font-extrabold uppercase tracking-wider text-slate-700"
+                  className="px-4 py-3 text-xs font-semibold text-slate-600"
                 >
                   Room
                 </th>
                 <th
                   scope="col"
-                  className="px-4 py-3.5 text-right text-xs font-extrabold uppercase tracking-wider text-slate-700"
+                  className="px-4 py-3 text-right text-xs font-semibold text-slate-600"
                 >
                   Expected
                 </th>
@@ -71,13 +71,13 @@ export default function ExpectedGroupsTable({
                       : 'bg-white hover:bg-slate-50/60'
                   }
                 >
-                  <td className="px-4 py-3.5 text-sm font-bold text-slate-950">
+                  <td className="px-4 py-3.5 text-sm font-semibold text-slate-950">
                     {row.group}
                   </td>
                   <td className="px-4 py-3.5 text-sm font-medium text-slate-700">
                     {row.room}
                   </td>
-                  <td className="px-4 py-3.5 text-right text-sm font-extrabold text-slate-950 tabular-nums">
+                  <td className="px-4 py-3.5 text-right text-sm font-semibold text-slate-950 tabular-nums">
                     {row.expectedCount}
                   </td>
                 </tr>
@@ -87,7 +87,7 @@ export default function ExpectedGroupsTable({
         </div>
       </Card>
 
-      <p className="text-sm font-extrabold text-slate-800 px-1">
+      <p className="text-sm font-semibold text-slate-800 px-1">
         Total expected: {totalExpected}
       </p>
     </section>

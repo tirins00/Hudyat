@@ -45,24 +45,25 @@ function resolveStepperIndex(phase) {
   return 0;
 }
 
-function getActiveStepClasses(stepId) {
+function getActiveStepTone(stepId) {
   if (stepId === DRILL_PHASES.DCH) {
-    return 'border-[#B45309] bg-[#F59E0B] text-[#111827] shadow-xs';
+    return { bar: 'bg-[#F59E0B]', text: 'text-[#111827]', icon: 'text-[#B45309]' };
   }
   if (stepId === DRILL_PHASES.EVACUATE) {
-    return 'border-[#7C2D12] bg-[#C2410C] text-white shadow-xs';
+    return { bar: 'bg-[#C2410C]', text: 'text-[#7C2D12]', icon: 'text-[#C2410C]' };
   }
   if (stepId === 'all_clear') {
-    return 'border-[#14532D] bg-[#15803D] text-white shadow-xs';
+    return { bar: 'bg-slate-400', text: 'text-[#14532D]', icon: 'text-[#15803D]' };
   }
-  return 'border-[#4B5563] bg-[#6B7280] text-white shadow-xs';
+  return { bar: 'bg-slate-500', text: 'text-slate-900', icon: 'text-slate-600' };
 }
 
 /**
- * Civil-Defense Drill Phase Command Console:
- * - Monolithic Navy signal header with recessed tabular elapsed clock bezel
- * - Connected 5-stage horizontal state stepper
- * - Two-key safety interlock confirmation before advancing or ending a drill
+ * Drill control panel:
+ * - Status board (navy on standby, phase color while live) with a large
+ *   condensed status word and a tabular elapsed clock
+ * - Connected 5-stage phase track (bar + icon + label per stage)
+ * - Two-step confirmation before advancing or ending a drill
  */
 export default function DrillControlBar({
   drills,
@@ -101,12 +102,27 @@ export default function DrillControlBar({
       : 0;
 
   const activeStepIdx = resolveStepperIndex(activeDrill?.phase);
-  const clockDotClass =
-    activeDrill?.phase === DRILL_PHASES.EVACUATE
-      ? 'bg-[#C2410C] hudyat-alert-pulse'
-      : activeDrill?.phase === DRILL_PHASES.DCH
-        ? 'bg-[#F59E0B] hudyat-alert-pulse'
-        : 'bg-[#15803D]';
+  const board =
+    activeDrill?.phase === DRILL_PHASES.DCH
+      ? {
+          surface: 'bg-[#F59E0B] text-[#111827]',
+          muted: 'text-[#111827]/75',
+          lamp: 'bg-[#111827] hudyat-alert-pulse',
+          word: 'Drop, Cover, Hold',
+        }
+      : activeDrill?.phase === DRILL_PHASES.EVACUATE
+        ? {
+            surface: 'bg-[#C2410C] text-white',
+            muted: 'text-white/80',
+            lamp: 'bg-white hudyat-alert-pulse',
+            word: 'Evacuate',
+          }
+        : {
+            surface: 'bg-navy text-white',
+            muted: 'text-slate-300',
+            lamp: activeDrill ? 'bg-[#15803D]' : 'bg-slate-400',
+            word: activeDrill?.phase === DRILL_PHASES.ENDED ? 'Ended' : 'Standby',
+          };
 
   async function executeConfirmedAction() {
     const action = pendingAction;
@@ -119,90 +135,94 @@ export default function DrillControlBar({
   }
 
   return (
-    <Card padding="none" className="overflow-hidden border-2 border-[#0B2545]">
-      {/* Monolithic Navy Signal Console Header + Recessed Elapsed Clock Bezel */}
-      <div className="relative overflow-hidden hudyat-signal-grid px-4 py-4 sm:px-5 sm:py-5 text-white flex flex-col md:flex-row md:items-center justify-between gap-3.5 sm:gap-4">
-        <div className="space-y-1 min-w-0">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold text-slate-300">
+    <Card padding="none" className="overflow-hidden">
+      {/* Status board: navy on standby, phase color while live */}
+      <div
+        className={`px-5 py-5 sm:px-6 sm:py-6 flex flex-col md:flex-row md:items-end justify-between gap-5 ${board.surface}`}
+      >
+        <div className="min-w-0">
+          <p className={`inline-flex items-center gap-2 text-[13px] font-medium ${board.muted}`}>
             <span
               aria-hidden="true"
-              className={`inline-block h-2.5 w-2.5 rounded-full ${clockDotClass}`}
+              className={`inline-block h-2 w-2 rounded-full ${board.lamp}`}
             />
-            <span>Drill Phase Command Console</span>
-          </div>
-          <h2 className="text-xl font-extrabold text-white truncate">
-            {activeDrill ? activeDrill.title : 'Standby — No Active Drill'}
+            {activeDrill ? activeDrill.title : 'No drill running'}
+          </p>
+          <h2 className="hudyat-board-word mt-2 text-[40px] sm:text-[52px] truncate">
+            {board.word}
           </h2>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
-          {/* Recessed Broadcast Elapsed Clock Bezel */}
-          <div className="inline-flex items-center gap-3 rounded-xl border border-white/15 bg-[#071931] px-4 py-2.5">
-            <HudyatIcon name="clock" className="h-5 w-5 text-[#38BDF8]" />
-            <div>
-              <span className="block text-[11px] font-semibold text-slate-300 leading-none">
-                {isLive ? 'Live Elapsed' : activeDrill ? 'Duration' : 'Standby'}
-              </span>
-              <span className="hudyat-display mt-0.5 block text-2xl font-extrabold text-white tabular-nums hudyat-tabular leading-none">
-                {startedMs !== null ? formatElapsedTimer(elapsedSec) : '00:00'}
-              </span>
-            </div>
+        <div className="flex flex-wrap items-end gap-5 shrink-0">
+          <div className="md:text-right">
+            <span className={`block text-[13px] font-medium ${board.muted}`}>
+              {isLive ? 'Elapsed' : activeDrill ? 'Duration' : 'Elapsed'}
+            </span>
+            <span className="hudyat-display block text-[44px] font-semibold leading-none tabular-nums hudyat-tabular">
+              {startedMs !== null ? formatElapsedTimer(elapsedSec) : '00:00'}
+            </span>
           </div>
 
           {isCoordinator && (
             <Button
-              variant={showCreate ? 'secondary' : 'accent'}
+              variant="secondary"
               onClick={onToggleCreate}
+              className="border-white bg-white text-navy hover:bg-slate-100 hover:border-slate-100"
             >
-              {showCreate ? 'Cancel' : '+ Start New Drill'}
+              {showCreate ? 'Cancel' : 'Start New Drill'}
             </Button>
           )}
         </div>
       </div>
 
-      {/* Connected 5-Stage Horizontal Command Stepper (single-row rail on mobile) */}
-      <div className="border-b border-[#CBD5E1] bg-[#F1F5F9] px-3.5 py-2.5 sm:px-5 sm:py-3.5">
+      {/* Connected phase track */}
+      <div className="px-5 py-5 sm:px-6">
         <ol
           aria-label="Drill phase state stepper"
-          className="flex overflow-x-auto gap-2 pb-0.5 sm:pb-0 sm:grid sm:grid-cols-5"
+          className="grid grid-cols-5 gap-1"
         >
           {COMMAND_STEPS.map((step, idx) => {
             const isActive = idx === activeStepIdx;
             const isCompleted = idx < activeStepIdx;
-            const stepClasses = isActive
-              ? getActiveStepClasses(step.id)
+            const tone = isActive
+              ? getActiveStepTone(step.id)
               : isCompleted
-                ? 'border-[#15803D]/45 bg-[#F0FDF4] text-[#14532D]'
-                : 'border-[#CBD5E1] bg-white text-[#64748B]';
+                ? { bar: 'bg-[#15803D]/60', text: 'text-slate-700', icon: 'text-[#15803D]' }
+                : { bar: 'bg-slate-200', text: 'text-slate-500', icon: 'text-slate-400' };
 
             return (
               <li
                 key={step.id}
                 aria-current={isActive ? 'step' : undefined}
-                className={`flex shrink-0 sm:shrink items-center gap-2 rounded-xl border-2 px-3 py-1.5 sm:py-2 text-xs font-bold ${stepClasses}`}
+                className="min-w-0"
               >
-                <HudyatIcon
-                  name={isCompleted ? 'check-circle' : step.icon}
-                  className="h-4 w-4 shrink-0"
+                <span
+                  aria-hidden="true"
+                  className={`block h-1.5 rounded-full ${tone.bar} ${
+                    isActive && isLive ? 'hudyat-alert-pulse' : ''
+                  }`}
                 />
-                <div className="min-w-0 leading-tight">
-                  <span className="block text-[10px] opacity-75 tabular-nums hudyat-tabular">
-                    {step.code}
-                  </span>
-                  <span className="block truncate hudyat-display">
-                    {step.label}
-                  </span>
-                </div>
+                <span
+                  className={`mt-2 flex items-start gap-1.5 text-xs sm:text-[13px] leading-tight ${tone.text} ${
+                    isActive ? 'font-semibold' : 'font-medium'
+                  }`}
+                >
+                  <HudyatIcon
+                    name={isCompleted ? 'check-circle' : step.icon}
+                    className={`hidden sm:block h-4 w-4 shrink-0 ${tone.icon}`}
+                  />
+                  <span className="min-w-0 break-words">{step.label}</span>
+                </span>
               </li>
             );
           })}
         </ol>
       </div>
 
-      <div className="p-4 sm:p-5 space-y-3.5 sm:space-y-4 bg-white">
+      <div className="border-t border-slate-200 bg-slate-50/60 p-5 sm:p-6 space-y-4">
         <label className="block flex-1 min-w-0">
-          <span className="block text-xs font-bold text-[#475569] mb-1.5">
-            Active / Selected Drill
+          <span className="block text-sm font-medium text-slate-700 mb-1.5">
+            Drill
           </span>
           <select
             value={activeDrill?.id || ''}
@@ -210,7 +230,7 @@ export default function DrillControlBar({
               setPendingAction(null);
               onSelectDrill(e.target.value);
             }}
-            className="hudyat-input font-semibold"
+            className="hudyat-input font-medium"
           >
             {drills.length === 0 && <option value="">No drills found</option>}
             {drills.map((d) => (
@@ -228,23 +248,21 @@ export default function DrillControlBar({
         {isCoordinator &&
           activeDrill &&
           activeDrill.phase !== DRILL_PHASES.ENDED && (
-            <div className="pt-3 border-t border-[#E2E8F0] space-y-3">
+            <div className="space-y-3">
               {pendingAction ? (
                 <div
                   role="alert"
-                  className="rounded-xl border-2 border-[#0B2545] bg-[#F8FAFC] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="rounded-xl border border-[#C2410C]/40 bg-[#FFF7ED] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div className="flex items-start gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#C2410C] text-white">
-                      <HudyatIcon name="warning" className="h-5 w-5" />
-                    </span>
+                    <HudyatIcon name="warning" className="mt-0.5 h-5 w-5 shrink-0 text-[#C2410C]" />
                     <div>
-                      <p className="hudyat-display text-sm font-extrabold text-[#0B2545]">
+                      <p className="text-base font-semibold text-slate-900">
                         {pendingAction === 'advance' && nextPhase
-                          ? `Safety Interlock — Broadcast ${phaseLabels[nextPhase]}?`
-                          : 'Safety Interlock — End Drill & Broadcast All Clear?'}
+                          ? `Broadcast ${phaseLabels[nextPhase]} to everyone?`
+                          : 'End the drill and broadcast All Clear?'}
                       </p>
-                      <p className="text-xs font-medium text-[#475569] mt-0.5">
+                      <p className="text-sm text-slate-700 mt-0.5">
                         All connected student and teacher devices will switch
                         phases immediately.
                       </p>

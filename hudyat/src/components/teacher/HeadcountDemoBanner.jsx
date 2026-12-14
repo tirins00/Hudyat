@@ -23,7 +23,7 @@ export default function HeadcountDemoBanner({
       className="space-y-3"
     >
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <p className="text-sm font-bold text-amber-950">
+        <p className="text-sm font-semibold text-amber-950">
           {firebaseReady
             ? 'Demo Mode active — showing interactive sample drill data.'
             : 'Firebase .env keys not configured — running in interactive Demo Mode.'}
