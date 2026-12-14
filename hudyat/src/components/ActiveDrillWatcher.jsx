@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ActiveDrillBannerContext } from './layout/ActiveDrillContext.js';
+import {
+  ActiveDrillBannerContext,
+  StudentLiveStateContext,
+} from './layout/ActiveDrillContext.js';
 import { useAuth } from '../routes/authContext.js';
 import {
   createDrillAlertCoordinator,
@@ -12,6 +15,7 @@ import {
 import { DrillAlertLoop } from '../services/AlertLoopService.js';
 import { DrillService } from '../services/DrillService.js';
 import { LocalNotificationService } from '../services/LocalNotificationService.js';
+import { subscribeStudentActiveSos } from '../services/SosService.js';
 import { DRILL_PHASES, ROLES } from '../types/models.js';
 
 const PHASE_BANNER_LABELS = Object.freeze({
@@ -46,6 +50,8 @@ export default function ActiveDrillWatcher({
   const navigate = useNavigate();
   const location = useLocation();
   const [drills, setDrills] = useState([]);
+  const [justEndedDrill, setJustEndedDrill] = useState(null);
+  const [sosState, setSosState] = useState({ key: '', activeSos: null });
   const [foregroundResumeTick, setForegroundResumeTick] = useState(0);
   const [alertLoopState, setAlertLoopState] = useState(() =>
     typeof alertLoop.getState === 'function'
@@ -55,6 +61,7 @@ export default function ActiveDrillWatcher({
 
   const isStudent = !loading && user?.role === ROLES.STUDENT;
   const campusId = user?.campusId || 'cit-u';
+  const studentUid = user?.uid || '';
   const onAlertPage = isAlertRoute(location.pathname);
 
   const isAppActiveRef = useRef(
@@ -63,6 +70,7 @@ export default function ActiveDrillWatcher({
   const campusIdRef = useRef(campusId);
   const lastRedirectedKeyRef = useRef(null);
   const coordinatorRef = useRef(null);
+  const seenActiveDrillIdRef = useRef(null);
 
   useEffect(() => {
     campusIdRef.current = campusId;
@@ -213,6 +221,24 @@ export default function ActiveDrillWatcher({
 
     const unsubscribe = drillService.subscribeToDrills((list) => {
       const nextDrills = Array.isArray(list) ? list : [];
+      const currentCampusId = campusIdRef.current || 'cit-u';
+      const nextActive = findActiveDrillForCampus(nextDrills, currentCampusId);
+
+      if (nextActive) {
+        seenActiveDrillIdRef.current = nextActive.id;
+        setJustEndedDrill(null);
+      } else if (seenActiveDrillIdRef.current) {
+        const endedMatch = nextDrills.find(
+          (d) =>
+            d?.id === seenActiveDrillIdRef.current &&
+            d.phase === DRILL_PHASES.ENDED,
+        );
+        seenActiveDrillIdRef.current = null;
+        if (endedMatch) {
+          setJustEndedDrill(endedMatch);
+        }
+      }
+
       coordinator.handleDrillsSnapshot(nextDrills);
       setDrills(nextDrills);
     });
@@ -230,6 +256,34 @@ export default function ActiveDrillWatcher({
     ? findActiveDrillForCampus(drills, campusId)
     : null;
 
+  const activeDrillId = activeDrill?.id || '';
+  const sosWatchKey =
+    isStudent && activeDrillId && studentUid
+      ? `${activeDrillId}:${studentUid}`
+      : '';
+
+  // Subscribe to student's active SOS alert so AppShell immediately displays
+  // coordinator/teacher SOS acknowledgement on every tab without scrolling.
+  useEffect(() => {
+    if (!sosWatchKey || !activeDrillId || !studentUid) {
+      return undefined;
+    }
+    return subscribeStudentActiveSos(
+      activeDrillId,
+      studentUid,
+      ({ activeSos }) => {
+        setSosState({ key: sosWatchKey, activeSos });
+      },
+    );
+  }, [sosWatchKey, activeDrillId, studentUid]);
+
+  const activeSos =
+    sosWatchKey && sosState.key === sosWatchKey ? sosState.activeSos : null;
+
+  const dismissJustEnded = useCallback(() => {
+    setJustEndedDrill(null);
+  }, []);
+
   // Handle foreground navigation to AlertScreen (initial arrival OR resumed from background)
   // and re-evaluate snapshots if the user's campusId changes after subscription.
   useEffect(() => {
@@ -242,6 +296,23 @@ export default function ActiveDrillWatcher({
       (typeof document !== 'undefined' && Boolean(document.hidden));
 
     if (!activeDrill) {
+      // If a drill that WAS active in this session just ended, transition to All Clear
+      // once so the student sees the live Drill Ended confirmation.
+      if (justEndedDrill && !isBackgrounded) {
+        const endedKey = getDrillPhaseEventKey(justEndedDrill);
+        if (endedKey && lastRedirectedKeyRef.current !== endedKey) {
+          lastRedirectedKeyRef.current = endedKey;
+          if (!onAlertPage) {
+            navigate('/student/alert', {
+              state: {
+                drillId: justEndedDrill.id,
+                phase: DRILL_PHASES.ENDED,
+                autoAlert: true,
+              },
+            });
+          }
+        }
+      }
       return;
     }
 
@@ -267,6 +338,7 @@ export default function ActiveDrillWatcher({
   }, [
     isStudent,
     activeDrill,
+    justEndedDrill,
     drills,
     onAlertPage,
     foregroundResumeTick,
@@ -302,13 +374,28 @@ export default function ActiveDrillWatcher({
     handleEnableAudio,
   ]);
 
+  const studentLiveState = useMemo(
+    () =>
+      isStudent
+        ? {
+            activeDrill,
+            justEndedDrill,
+            activeSos,
+            dismissJustEnded,
+          }
+        : null,
+    [isStudent, activeDrill, justEndedDrill, activeSos, dismissJustEnded],
+  );
+
   // When wrapping routes, expose banner state via context so AppShell stacks it
   // cleanly below the sticky top bar and beside the desktop sidebar.
   if (children !== undefined) {
     return (
-      <ActiveDrillBannerContext.Provider value={bannerInfo}>
-        {children}
-      </ActiveDrillBannerContext.Provider>
+      <StudentLiveStateContext.Provider value={studentLiveState}>
+        <ActiveDrillBannerContext.Provider value={bannerInfo}>
+          {children}
+        </ActiveDrillBannerContext.Provider>
+      </StudentLiveStateContext.Provider>
     );
   }
 

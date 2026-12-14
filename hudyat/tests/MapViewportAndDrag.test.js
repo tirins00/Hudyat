@@ -541,4 +541,61 @@ describe('Node Drag-and-Drop & Zoom/Pan Controls', () => {
     expect(handleReset).toHaveBeenCalledTimes(1);
     expect(viewport).toEqual(DEFAULT_VIEWPORT);
   });
+
+  it('supports Full Screen mode on RouteMapCard with fixed inset-0 z-50 container, floor-switcher pills, zoom controls, and Exit Full Screen button (Bug #10)', () => {
+    const inlineHtml = renderToStaticMarkup(
+      createElement(RouteMapCard, {
+        mapNodes: SAMPLE_NODES,
+        mapEdges: SAMPLE_EDGES,
+        floorPlans: [],
+        floors: [1, 3],
+        selectedBuilding: 'NGE',
+        buildingLabel: 'NGE',
+        selectedFloor: '3',
+        onSelectedFloorChange: () => {},
+        route: null,
+        startNodeId: 'NGE-301',
+        selectedNodeId: 'NGE-301',
+        blockedNodeIds: [],
+        blockedEdgeIds: [],
+        onSelectStartNode: () => {},
+      }),
+    );
+
+    expect(inlineHtml).toContain('aria-label="Full Screen Map"');
+    expect(inlineHtml).toContain('Full Screen');
+    expect(inlineHtml).not.toContain('fixed inset-0 z-50 bg-white');
+
+    const fullScreenHtml = renderToStaticMarkup(
+      createElement(RouteMapCard, {
+        mapNodes: SAMPLE_NODES,
+        mapEdges: SAMPLE_EDGES,
+        floorPlans: [],
+        floors: [1, 3],
+        selectedBuilding: 'NGE',
+        buildingLabel: 'NGE',
+        selectedFloor: '3',
+        onSelectedFloorChange: () => {},
+        route: null,
+        startNodeId: 'NGE-301',
+        selectedNodeId: 'NGE-301',
+        blockedNodeIds: [],
+        blockedEdgeIds: [],
+        onSelectStartNode: () => {},
+        initialFullScreen: true,
+      }),
+    );
+
+    expect(fullScreenHtml).toContain('fixed inset-0 z-50 bg-white');
+    expect(fullScreenHtml).toContain('aria-label="Exit Full Screen"');
+    expect(fullScreenHtml).toContain('Exit Full Screen');
+    expect(fullScreenHtml).toContain('Floor 1');
+    expect(fullScreenHtml).toContain('Floor 3');
+    expect(fullScreenHtml).toContain('Route Overview');
+    expect(fullScreenHtml).toContain('aria-label="Zoom In"');
+    expect(fullScreenHtml).toContain('aria-label="Zoom Out"');
+    expect(fullScreenHtml).toContain('aria-label="Reset View"');
+    expect(fullScreenHtml).toContain('touch-none');
+    expect(fullScreenHtml).toContain('h-full');
+  });
 });

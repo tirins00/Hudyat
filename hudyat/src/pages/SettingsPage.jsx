@@ -14,23 +14,9 @@ import { useAuth } from '../routes/authContext.js';
 import {
   SAMPLE_ROSTER_CSV,
   SAMPLE_SCHEDULE_CSV,
+  downloadCsvFile,
 } from '../services/RosterImporter.js';
 import { ROLES } from '../types/models.js';
-
-function downloadCsvFile(filename, content) {
-  if (typeof document === 'undefined' || typeof URL === 'undefined') {
-    return;
-  }
-  const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
-  URL.revokeObjectURL(url);
-}
 
 function getInitials(name, email) {
   const source = String(name || email || 'HU').trim();
@@ -41,26 +27,29 @@ function getInitials(name, email) {
   return source.slice(0, 2).toUpperCase();
 }
 
-const ADMIN_SETUP_LINKS = Object.freeze([
-  {
-    to: '/admin/campus-setup',
-    label: 'Campus Setup',
-    description: 'Configure campus buildings, floor nodes, edges, and policies.',
-    icon: 'building',
-  },
-  {
-    to: '/admin/roster-import',
-    label: 'Roster Import',
-    description: 'Upload validated student rosters and class schedules.',
-    icon: 'upload',
-  },
-  {
-    to: '/admin/qr-sheet',
-    label: 'QR Sheets',
-    description: 'Generate and print assembly area QR check-in sheets.',
-    icon: 'qr',
-  },
-]);
+function getCampusSetupLinks(role) {
+  const prefix = role === ROLES.COORDINATOR ? '/coordinator' : '/admin';
+  return [
+    {
+      to: `${prefix}/campus-setup`,
+      label: 'Campus Setup',
+      description: 'Configure campus buildings, floor nodes, edges, and policies.',
+      icon: 'building',
+    },
+    {
+      to: `${prefix}/roster-import`,
+      label: 'Roster Import',
+      description: 'Upload validated student rosters and class schedules.',
+      icon: 'upload',
+    },
+    {
+      to: `${prefix}/qr-sheet`,
+      label: 'QR Sheets',
+      description: 'Generate and print assembly area QR check-in sheets.',
+      icon: 'qr',
+    },
+  ];
+}
 
 export function SettingsPage() {
   const { user, logout } = useAuth();
@@ -84,6 +73,8 @@ export function SettingsPage() {
   });
 
   const role = user?.role || ROLES.STUDENT;
+  const isCampusManager = role === ROLES.ADMIN || role === ROLES.COORDINATOR;
+  const campusSetupLinks = isCampusManager ? getCampusSetupLinks(role) : [];
   const roleLabel = ROLE_DISPLAY_NAMES[role] || String(role);
   const studentNo = user?.studentNo || user?.studentNumber || '';
   const userEmail = user?.email || user?.displayName || null;
@@ -216,8 +207,8 @@ export function SettingsPage() {
           </div>
         </Card>
 
-        {/* Admin-Only Campus Tools & Templates */}
-        {role === ROLES.ADMIN && (
+        {/* Admin & Coordinator Campus Tools & Templates */}
+        {isCampusManager && (
           <>
             <Card
               title="Campus Admin"
@@ -227,7 +218,7 @@ export function SettingsPage() {
               className="lg:hidden"
             >
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                {ADMIN_SETUP_LINKS.map((item) => (
+                {campusSetupLinks.map((item) => (
                   <Link
                     key={item.to}
                     to={item.to}

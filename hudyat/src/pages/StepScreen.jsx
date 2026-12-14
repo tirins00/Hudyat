@@ -1,18 +1,25 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { Timestamp, doc, setDoc } from 'firebase/firestore';
 import AppShell from '../components/AppShell.jsx';
+import { StudentLiveStateContext } from '../components/layout/ActiveDrillContext.js';
 import ActiveSosLockBanner from '../components/student/ActiveSosLockBanner.jsx';
 import DchConfirmationCard from '../components/student/DchConfirmationCard.jsx';
 import EvacuationCheckInCard from '../components/student/EvacuationCheckInCard.jsx';
 import StepDrillBanner from '../components/student/StepDrillBanner.jsx';
 import StepQuickActionsCard from '../components/student/StepQuickActionsCard.jsx';
 import StepSavedBanner from '../components/student/StepSavedBanner.jsx';
+import Button from '../components/ui/Button.jsx';
+import Card from '../components/ui/Card.jsx';
+import HudyatIcon from '../components/ui/HudyatIcon.jsx';
 import StatusBoard from '../components/ui/StatusBoard.jsx';
 import ErrorBanner from '../components/ui/ErrorBanner.jsx';
 import PageStack from '../components/ui/PageStack.jsx';
 import { db } from '../firebase/config.js';
 import { useAuth } from '../routes/authContext.js';
-import { findLatestDrillForCampus } from '../services/AlertCoordinator.js';
+import {
+  findActiveDrillForCampus,
+  resolveStudentDrillDisplayState,
+} from '../services/AlertCoordinator.js';
 import { DrillAlertLoop } from '../services/AlertLoopService.js';
 import { loadCampusBundle } from '../services/CampusRepository.js';
 import { CIT_U_SEED_DATA } from '../services/CampusSeeder.js';
@@ -97,10 +104,13 @@ export default function StepScreen({
   checkInWriter = recordUnifiedCheckIn,
 }) {
   const { user } = useAuth();
+  const studentLiveState = useContext(StudentLiveStateContext);
   const campusId = user?.campusId || 'cit-u';
   const isStudent = !user?.role || user.role === ROLES.STUDENT;
 
-  const [drill, setDrill] = useState(null);
+  const [drills, setDrills] = useState([]);
+  const [hadActiveDrillId, setHadActiveDrillId] = useState(null);
+  const [dismissedEndedId, setDismissedEndedId] = useState(null);
   const [campusNodes, setCampusNodes] = useState(() => [
     ...CIT_U_SEED_DATA.mapNodes,
   ]);
@@ -123,15 +133,78 @@ export default function StepScreen({
 
   useEffect(() => {
     return drillService.subscribeToDrills((list) => {
-      setDrill(findLatestDrillForCampus(list, campusId));
+      const nextList = Array.isArray(list) ? list : [];
+      setDrills(nextList);
+      const active = findActiveDrillForCampus(nextList, campusId);
+      if (active) {
+        setHadActiveDrillId(active.id);
+        setDismissedEndedId(null);
+      }
     });
   }, [drillService, campusId]);
 
+  const effectiveJustEndedDrill =
+    studentLiveState?.justEndedDrill &&
+    studentLiveState.justEndedDrill.id !== dismissedEndedId
+      ? studentLiveState.justEndedDrill
+      : null;
+
+  const displayState = resolveStudentDrillDisplayState({
+    drills,
+    campusId,
+    hadActiveDrillIdInSession:
+      hadActiveDrillId && hadActiveDrillId !== dismissedEndedId
+        ? hadActiveDrillId
+        : null,
+    justEndedDrill: effectiveJustEndedDrill,
+  });
+
+  const drill = displayState.drill;
   const drillPhaseKey = drill ? `${drill.id}:${drill.phase}` : '';
   const expectedCampusId = drill?.campusId || campusId || 'cit-u';
-  const phase = drill?.phase || null;
+  const phase = displayState.phase;
   const studentUid = user?.uid || 'demo-student';
   const sosWatchKey = drill?.id && studentUid ? `${drill.id}:${studentUid}` : '';
+
+  // Load any previously saved Step 1 / Step 2 confirmation for this drill & phase
+  useEffect(() => {
+    if (
+      displayState.mode !== 'active' ||
+      !drill?.id ||
+      !studentUid ||
+      typeof drillService.getUserResponse !== 'function'
+    ) {
+      return undefined;
+    }
+
+    let cancelled = false;
+    drillService
+      .getUserResponse(drill.id, studentUid)
+      .then((existing) => {
+        if (cancelled || !existing) return;
+        const matchesCurrentPhase =
+          (phase === DRILL_PHASES.DCH &&
+            (existing.dchConfirmed === true ||
+              existing.phase === DRILL_PHASES.DCH ||
+              existing.status === RESPONSE_STATUSES.DCH_ACKNOWLEDGED)) ||
+          (phase === DRILL_PHASES.EVACUATE &&
+            (existing.phase === DRILL_PHASES.EVACUATE ||
+              existing.status === RESPONSE_STATUSES.ARRIVED ||
+              existing.verifiedQr === true));
+        if (matchesCurrentPhase) {
+          setSavedState((prev) =>
+            prev?.key === drillPhaseKey ? prev : { key: drillPhaseKey, response: existing },
+          );
+        }
+      })
+      .catch(() => {
+        // Ignore transient offline reads
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [displayState.mode, drill?.id, studentUid, phase, drillPhaseKey, drillService]);
 
   useEffect(() => {
     if (!drill?.id || !studentUid || phase === DRILL_PHASES.ENDED) {
@@ -388,19 +461,84 @@ export default function StepScreen({
 
         <StepSavedBanner saved={saved} />
 
-        {!drill ? (
-          <StatusBoard
-            status="Standby"
-            title="No Active Drill"
-            description="When a drill begins your phone will alert you, and the Drop, Cover & Hold confirmation and assembly check-in will appear here."
-          />
-        ) : phase === DRILL_PHASES.ENDED ? (
+        {displayState.mode === 'standby' ? (
+          <>
+            <StatusBoard
+              status="Campus Status: Normal"
+              title="Campus Status: Normal — No Active Drill"
+              description="No earthquake drill is currently in progress for your campus. You will be alerted automatically when a drill starts."
+            />
+
+            {isStudent && (
+              <Card
+                aria-label="Standby quick navigation"
+                padding="compact"
+                className="space-y-3"
+              >
+                <p className="text-xs font-semibold text-slate-600">
+                  Quick Navigation
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <Button
+                    to="/student/route"
+                    variant="secondary"
+                    fullWidth
+                    className="justify-start px-3.5"
+                  >
+                    <HudyatIcon
+                      name="pin"
+                      className="h-4 w-4 shrink-0 text-signal"
+                    />
+                    <span>Evacuation Route</span>
+                  </Button>
+
+                  <Button
+                    to="/student/assisted-check-in"
+                    variant="secondary"
+                    fullWidth
+                    className="justify-start px-3.5"
+                  >
+                    <HudyatIcon
+                      name="users"
+                      className="h-4 w-4 shrink-0 text-navy"
+                    />
+                    <span>Assisted Check-In (Standby)</span>
+                  </Button>
+
+                  <Button
+                    to="/settings"
+                    variant="secondary"
+                    fullWidth
+                    className="justify-start px-3.5"
+                  >
+                    <HudyatIcon
+                      name="shield"
+                      className="h-4 w-4 shrink-0 text-slate-600"
+                    />
+                    <span>Settings</span>
+                  </Button>
+                </div>
+              </Card>
+            )}
+          </>
+        ) : displayState.mode === 'just_ended' ? (
           <StatusBoard
             tone="safe"
             status="All Clear"
             title="Drill Ended"
             description="This drill has concluded. Follow coordinator instructions to return to classrooms."
-          />
+          >
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                if (drill?.id) setDismissedEndedId(drill.id);
+                studentLiveState?.dismissJustEnded?.();
+              }}
+            >
+              Return to Standby
+            </Button>
+          </StatusBoard>
         ) : phase === DRILL_PHASES.DCH ? (
           <DchConfirmationCard
             note={note}
@@ -431,6 +569,7 @@ export default function StepScreen({
             note={note}
             onNoteChange={setNote}
             submitting={submitting}
+            saved={saved}
             sosLocked={hasPendingSos}
             confirmSectionRef={confirmSectionRef}
             assistedCheckInPath={assistedCheckInPath}
@@ -438,7 +577,9 @@ export default function StepScreen({
           />
         )}
 
-        {isStudent && <StepQuickActionsCard />}
+        {isStudent && displayState.mode === 'active' && (
+          <StepQuickActionsCard />
+        )}
       </PageStack>
     </AppShell>
   );

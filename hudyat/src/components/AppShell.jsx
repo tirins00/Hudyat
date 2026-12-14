@@ -5,7 +5,10 @@ import { useLogoutConfirm } from '../hooks/useLogoutConfirm.js';
 import { AuthContext } from '../routes/authContext.js';
 import { getRoleHomePath } from '../services/AuthService.js';
 import { ROLES } from '../types/models.js';
-import { ActiveDrillBannerContext } from './layout/ActiveDrillContext.js';
+import {
+  ActiveDrillBannerContext,
+  StudentLiveStateContext,
+} from './layout/ActiveDrillContext.js';
 import { ROLE_DISPLAY_NAMES } from './layout/NavConfig.js';
 import MobileBottomNav from './layout/MobileBottomNav.jsx';
 import SidebarNav from './layout/SidebarNav.jsx';
@@ -30,6 +33,7 @@ function AppShell({
 }) {
   const authCtx = useContext(AuthContext);
   const activeDrillBanner = useContext(ActiveDrillBannerContext);
+  const studentLiveState = useContext(StudentLiveStateContext);
   const { sidebarCollapsed, toggleSidebarCollapsed } = usePreferences();
   const user = authCtx?.user ?? null;
   const logout = authCtx?.logout ?? null;
@@ -55,6 +59,13 @@ function AppShell({
   const homePath = user ? getRoleHomePath(role) : '/';
   const userEmail = user?.email || user?.displayName || null;
   const isFullBleed = Boolean(fullBleedClassName);
+  const acknowledgedSos =
+    role === ROLES.STUDENT &&
+    studentLiveState?.activeSos &&
+    String(studentLiveState.activeSos.status || '').toLowerCase() ===
+      'acknowledged'
+      ? studentLiveState.activeSos
+      : null;
 
   return (
     <div
@@ -163,6 +174,41 @@ function AppShell({
                   Return to Alert
                 </Link>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* Persistent Student SOS Acknowledged Strip — visible immediately on every tab */}
+        {acknowledgedSos && (
+          <div
+            role="alert"
+            aria-live="assertive"
+            className="sticky top-[calc(3.5rem+3px+var(--hudyat-sat))] lg:top-0 z-30 border-b-2 border-[#0E7490] bg-[#0B2545] text-white print:hidden"
+          >
+            <div
+              className={`mx-auto flex ${maxWidth} flex-wrap items-center justify-between gap-2 py-2.5 pl-[max(0.875rem,var(--hudyat-sal))] pr-[max(0.875rem,var(--hudyat-sar))] sm:px-6`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  aria-hidden="true"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#0E7490] text-white"
+                >
+                  <HudyatIcon name="check-circle" className="h-4 w-4" />
+                </span>
+                <span className="text-sm font-semibold leading-snug">
+                  Help is on the way — Your SOS has been acknowledged by a
+                  coordinator/marshal.
+                  {acknowledgedSos.zoneLabel
+                    ? ` (${acknowledgedSos.zoneLabel})`
+                    : ''}
+                </span>
+              </div>
+              <Link
+                to="/student/sos"
+                className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border border-white/25 bg-[#0E7490] px-3 py-1.5 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-[#0891B2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white shrink-0"
+              >
+                View SOS Status
+              </Link>
             </div>
           </div>
         )}

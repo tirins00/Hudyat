@@ -86,7 +86,8 @@ const EMPTY_EDGE = {
 function CampusSetupPage() {
   const { user } = useAuth();
   const campusId = user?.campusId || 'cit-u';
-  const isAdmin = user?.role === ROLES.ADMIN;
+  const isAdmin =
+    user?.role === ROLES.ADMIN || user?.role === ROLES.COORDINATOR;
 
   const [activeTab, setActiveTab] = useState(TABS.OVERVIEW);
   const [refreshToken, setRefreshToken] = useState(0);
@@ -789,7 +790,7 @@ function CampusSetupPage() {
         {!isAdmin && (
           <StatusBanner
             tone="info"
-            message="Read-only view for Coordinators. Campus edits are restricted to Administrators by Firestore Security Rules — you can inspect the map, test evacuation routes, and print Assembly QR sheets."
+            message="Read-only view. Campus edits are restricted to Administrators and Coordinators by Firestore Security Rules — you can inspect the map, test evacuation routes, and print Assembly QR sheets."
           />
         )}
 

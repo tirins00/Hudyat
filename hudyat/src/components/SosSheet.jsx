@@ -169,16 +169,47 @@ export function SosSheet({
         {sentSosSnapshot ? (
           <div
             role="status"
-            className="bg-[#FEF2F2] border-2 border-[#B91C1C]/40 rounded-xl p-5 space-y-3"
+            aria-live="assertive"
+            className={`rounded-xl p-5 space-y-3 border-2 ${
+              sentSosSnapshot.status === 'acknowledged'
+                ? 'bg-[#ECFEFF] border-[#0E7490]'
+                : sentSosSnapshot.status === 'resolved'
+                  ? 'bg-[#F0FDF4] border-[#15803D]'
+                  : 'bg-[#FEF2F2] border-[#B91C1C]/40'
+            }`}
           >
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="hudyat-display text-lg font-bold text-[#7F1D1D]">
+              <span
+                className={`hudyat-display text-lg font-bold ${
+                  sentSosSnapshot.status === 'acknowledged'
+                    ? 'text-[#0B2545]'
+                    : sentSosSnapshot.status === 'resolved'
+                      ? 'text-[#14532D]'
+                      : 'text-[#7F1D1D]'
+                }`}
+              >
                 SOS Alert {confirmationStatusLabel}
               </span>
               <StatusBadge status={sentSosSnapshot.status}>
                 {confirmationStatusLabel}
               </StatusBadge>
             </div>
+
+            {sentSosSnapshot.status === 'acknowledged' && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-lg border border-[#0E7490]/40 bg-white px-3.5 py-3 text-sm font-semibold text-[#0B2545]"
+              >
+                <HudyatIcon
+                  name="check-circle"
+                  className="mt-0.5 h-5 w-5 shrink-0 text-[#0E7490]"
+                />
+                <span>
+                  Help is on the way — Your SOS has been acknowledged by a
+                  coordinator/marshal.
+                </span>
+              </div>
+            )}
 
             <dl className="text-base sm:text-sm space-y-1.5 text-slate-900">
               <div>

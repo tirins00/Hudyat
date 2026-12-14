@@ -39,6 +39,71 @@ export function findLatestDrillForCampus(drills, campusId = 'cit-u') {
   return sameCampus || drills[0] || null;
 }
 
+/**
+ * Bug #9: Separates "Drill Just Ended (All Clear)" from "No Active Drill (Standby)".
+ * - `'active'`: an active (`dch` or `evacuate`) drill is currently running for `campusId`.
+ * - `'just_ended'`: no drill is active right now, AND a drill that WAS active during
+ *   this session (`hadActiveDrillIdInSession`) has now transitioned to `ended`.
+ * - `'standby'`: no drill is active and no drill ended during this session (e.g., student
+ *   logged in when `drills` is empty or only contains historical `ended` drills).
+ *
+ * @param {{
+ *   drills?: Array<Record<string, any>>,
+ *   campusId?: string,
+ *   hadActiveDrillIdInSession?: string | null,
+ *   justEndedDrill?: Record<string, any> | null,
+ * }} params
+ * @returns {{
+ *   mode: 'active' | 'just_ended' | 'standby',
+ *   drill: Record<string, any> | null,
+ *   phase: string | null,
+ * }}
+ */
+export function resolveStudentDrillDisplayState({
+  drills = [],
+  campusId = 'cit-u',
+  hadActiveDrillIdInSession = null,
+  justEndedDrill = null,
+} = {}) {
+  const list = Array.isArray(drills) ? drills : [];
+  const active = findActiveDrillForCampus(list, campusId);
+  if (active) {
+    return {
+      mode: 'active',
+      drill: active,
+      phase: active.phase,
+    };
+  }
+
+  const trackedId = String(hadActiveDrillIdInSession || '').trim();
+  if (trackedId) {
+    const matchedEnded = list.find(
+      (d) => d?.id === trackedId && d.phase === DRILL_PHASES.ENDED,
+    );
+    if (matchedEnded) {
+      return {
+        mode: 'just_ended',
+        drill: matchedEnded,
+        phase: DRILL_PHASES.ENDED,
+      };
+    }
+  }
+
+  if (justEndedDrill && justEndedDrill.phase === DRILL_PHASES.ENDED) {
+    return {
+      mode: 'just_ended',
+      drill: justEndedDrill,
+      phase: DRILL_PHASES.ENDED,
+    };
+  }
+
+  return {
+    mode: 'standby',
+    drill: null,
+    phase: null,
+  };
+}
+
 export function getDrillPhaseEventKey(drill) {
   if (!drill?.id || !drill?.phase) {
     return null;

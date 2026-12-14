@@ -21,6 +21,7 @@ import {
   formatCheckInsCsv,
   formatDrillSummaryCsv,
 } from '../services/ReportService.js';
+import { acknowledgeSos, resolveSos } from '../services/SosService.js';
 
 function downloadCsvFile(filename, content) {
   const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
@@ -47,9 +48,13 @@ function ReportPage() {
   });
   const [selectedDrillId, setSelectedDrillId] = useState('');
   const [isDemoMode, setIsDemoMode] = useState(false);
+  const [reportRefreshToken, setReportRefreshToken] = useState(0);
+  const [sosBusyId, setSosBusyId] = useState('');
+  const [sosActionError, setSosActionError] = useState('');
   const [reportFetch, setReportFetch] = useState({
     drillId: '',
     campusId: '',
+    token: -1,
     report: null,
     error: '',
   });
@@ -108,6 +113,7 @@ function ReportPage() {
           setReportFetch({
             drillId: selectedDrillId,
             campusId,
+            token: reportRefreshToken,
             report: computed,
             error: '',
           });
@@ -119,6 +125,7 @@ function ReportPage() {
           setReportFetch({
             drillId: selectedDrillId,
             campusId,
+            token: reportRefreshToken,
             report: null,
             error:
               error instanceof Error
@@ -131,7 +138,7 @@ function ReportPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedDrillId, campusId, isDemoMode]);
+  }, [selectedDrillId, campusId, isDemoMode, reportRefreshToken]);
 
   const demoReport = useMemo(
     () => (isDemoMode ? computeDrillReport(SAMPLE_DEMO_DRILL_INPUT) : null),
@@ -145,7 +152,8 @@ function ReportPage() {
     !isDemoMode &&
     Boolean(selectedDrillId) &&
     (reportFetch.drillId !== selectedDrillId ||
-      reportFetch.campusId !== campusId);
+      reportFetch.campusId !== campusId ||
+      reportFetch.token !== reportRefreshToken);
   const report = isDemoMode
     ? demoReport
     : !loadingReport && selectedDrillId
@@ -171,6 +179,42 @@ function ReportPage() {
       `hudyat-accountability-${slug}.csv`,
       formatCheckInsCsv(report),
     );
+  }
+
+  async function handleAcknowledgeSos(sosId) {
+    if (isDemoMode || !selectedDrillId || !sosId) return;
+    setSosActionError('');
+    setSosBusyId(sosId);
+    try {
+      await acknowledgeSos(
+        selectedDrillId,
+        sosId,
+        user?.uid || 'coordinator',
+      );
+      setReportRefreshToken((t) => t + 1);
+    } catch (error) {
+      setSosActionError(
+        error instanceof Error ? error.message : 'Failed to acknowledge SOS.',
+      );
+    } finally {
+      setSosBusyId('');
+    }
+  }
+
+  async function handleResolveSos(sosId) {
+    if (isDemoMode || !selectedDrillId || !sosId) return;
+    setSosActionError('');
+    setSosBusyId(sosId);
+    try {
+      await resolveSos(selectedDrillId, sosId, user?.uid || 'coordinator');
+      setReportRefreshToken((t) => t + 1);
+    } catch (error) {
+      setSosActionError(
+        error instanceof Error ? error.message : 'Failed to resolve SOS.',
+      );
+    } finally {
+      setSosBusyId('');
+    }
   }
 
   return (
@@ -236,6 +280,10 @@ function ReportPage() {
             <ReportIncidentsGrid
               unaccountedStudents={report.unaccountedStudents}
               sosIncidents={report.sosIncidents}
+              onAcknowledgeSos={isDemoMode ? undefined : handleAcknowledgeSos}
+              onResolveSos={isDemoMode ? undefined : handleResolveSos}
+              sosBusyId={sosBusyId}
+              sosActionError={sosActionError}
             />
           </PageStack>
         )}

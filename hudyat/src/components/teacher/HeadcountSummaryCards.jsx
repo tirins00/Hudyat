@@ -20,7 +20,7 @@ export default function HeadcountSummaryCards({
   return (
     <section
       aria-label="Headcount summary"
-      className={`grid grid-cols-2 gap-4 ${
+      className={`grid grid-cols-2 items-stretch gap-3 sm:gap-4 ${
         showTotalStudents ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
       }`}
     >

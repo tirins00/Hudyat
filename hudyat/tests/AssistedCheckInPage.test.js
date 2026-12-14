@@ -18,10 +18,15 @@ import AssistedCheckInPage from '../src/pages/AssistedCheckInPage.jsx';
 import { AuthContext } from '../src/routes/authContext.js';
 import { ROLES } from '../src/types/models.js';
 
-function renderAssistedPage({ user, firebaseReady = true, showDemoControls = false }) {
+function renderAssistedPage({
+  user,
+  firebaseReady = true,
+  showDemoControls = false,
+  activeDrillId = 'drill-live-1',
+}) {
   mockUseHudyatSession.mockReturnValue({
     authUser: user,
-    activeDrillId: 'drill-live-1',
+    activeDrillId,
     firebaseReady,
   });
 
@@ -165,5 +170,47 @@ describe('AssistedCheckInPage cleanup (no duplicate modal, search-first, paginat
     expect(page2Html).toContain('Student 16');
     expect(page2Html).toContain('Student 20');
     expect(page2Html).toContain('Page 2 of 2');
+  });
+
+  it('shows inline disabled notice and disables Assisted Check-In actions when no active drill exists (Bug #3)', () => {
+    const teacher = {
+      uid: 'teacher-1',
+      displayName: 'Prof. Reyes',
+      email: 'reyes@cit.edu',
+      role: ROLES.TEACHER,
+      campusId: 'cit-u',
+    };
+
+    const noDrillHtml = renderAssistedPage({
+      user: teacher,
+      firebaseReady: true,
+      showDemoControls: false,
+      activeDrillId: null,
+    });
+    expect(noDrillHtml).toContain(
+      'No active drill — headcount actions are disabled.',
+    );
+
+    const disabledTableHtml = renderToStaticMarkup(
+      createElement(AssistedRosterTable, {
+        students: [
+          {
+            uid: 'stu-1',
+            displayName: 'Ana Cruz',
+            studentNumber: '2024-00101',
+          },
+        ],
+        hasSearchQuery: true,
+        checkInByStudent: new Map(),
+        canVerifyOrMarkPresent: true,
+        actionsDisabled: true,
+        onMarkPresent: () => {},
+        onSubmitPeerCheckIn: () => {},
+        onConfirmPeer: () => {},
+        onRejectPeer: () => {},
+      }),
+    );
+    expect(disabledTableHtml).toContain('Mark present');
+    expect(disabledTableHtml).toMatch(/<button[^>]*disabled=""[^>]*>.*Mark present/);
   });
 });

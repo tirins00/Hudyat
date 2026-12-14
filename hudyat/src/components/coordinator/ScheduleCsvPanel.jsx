@@ -15,6 +15,7 @@ export default function ScheduleCsvPanel({
   rows,
   errors,
   status,
+  importSummary = null,
   importError,
   isImporting,
   canImport,
@@ -23,6 +24,9 @@ export default function ScheduleCsvPanel({
   previewLimit = CSV_PREVIEW_LIMIT,
 }) {
   const previewRows = rows.slice(0, previewLimit);
+  const hasSubjectColumn = rows.some((row) => Boolean(row.subjectCode));
+  const hasScheduleColumn = rows.some((row) => Boolean(row.scheduleCode));
+
   return (
     <Card
       id="panel-schedules"
@@ -35,11 +39,19 @@ export default function ScheduleCsvPanel({
           2. Class Schedules CSV
         </h2>
         <p className="mt-1 text-sm font-normal text-slate-600">
-          Required columns:{' '}
+          Columns:{' '}
           <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono font-semibold text-navy">
-            sectionName, day, start, end, roomId
+            sectionCode, teacherEmail, roomId, dayOfWeek, startTime, endTime
           </code>{' '}
-          (days: MON–SAT, 24-hour HH:MM)
+          (optional:{' '}
+          <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs text-slate-700">
+            subjectCode, scheduleCode
+          </code>
+          ; accepts Mon–Sat, Monday–Saturday, or 1–6, 24-hour HH:MM, and legacy{' '}
+          <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs text-slate-700">
+            sectionName, day, start, end
+          </code>
+          ).
         </p>
       </div>
 
@@ -60,6 +72,16 @@ export default function ScheduleCsvPanel({
       </div>
 
       <StatusBanner tone="success" message={status} />
+
+      {importSummary &&
+        Array.isArray(importSummary.unresolvedTeacherEmails) &&
+        importSummary.unresolvedTeacherEmails.length > 0 && (
+          <StatusBanner
+            tone="warning"
+            message={`Unmatched teacher email(s) not found in Firestore users (import teachers in Roster CSV first): ${importSummary.unresolvedTeacherEmails.join(', ')}`}
+          />
+        )}
+
       <ErrorBanner message={importError} />
 
       {fileName && (
@@ -98,36 +120,75 @@ export default function ScheduleCsvPanel({
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
-                      <th className="px-3 py-2.5 text-xs font-semibold">Section</th>
+                      <th className="px-3 py-2.5 text-xs font-semibold">
+                        Section
+                      </th>
+                      {hasSubjectColumn && (
+                        <th className="px-3 py-2.5 text-xs font-semibold">
+                          Subject
+                        </th>
+                      )}
+                      {hasScheduleColumn && (
+                        <th className="px-3 py-2.5 text-xs font-semibold">
+                          Schedule
+                        </th>
+                      )}
+                      <th className="px-3 py-2.5 text-xs font-semibold">
+                        Teacher
+                      </th>
                       <th className="px-3 py-2.5 text-xs font-semibold">Day</th>
-                      <th className="px-3 py-2.5 text-xs font-semibold">Start</th>
+                      <th className="px-3 py-2.5 text-xs font-semibold">
+                        Start
+                      </th>
                       <th className="px-3 py-2.5 text-xs font-semibold">End</th>
-                      <th className="px-3 py-2.5 text-xs font-semibold">Room ID</th>
+                      <th className="px-3 py-2.5 text-xs font-semibold">
+                        Room ID
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 text-sm">
-                    {previewRows.map((row, idx) => (
-                      <tr
-                        key={`${row.sectionName}-${row.day}-${row.start}-${idx}`}
-                        className="hover:bg-slate-50"
-                      >
-                        <td className="px-3 py-2.5 font-semibold text-slate-900">
-                          {row.sectionName}
-                        </td>
-                        <td className="px-3 py-2.5 font-semibold text-slate-700">
-                          {row.day}
-                        </td>
-                        <td className="px-3 py-2.5 font-medium text-slate-600 tabular-nums hudyat-tabular">
-                          {row.start}
-                        </td>
-                        <td className="px-3 py-2.5 font-medium text-slate-600 tabular-nums hudyat-tabular">
-                          {row.end}
-                        </td>
-                        <td className="px-3 py-2.5 font-semibold text-navy">
-                          {row.roomId}
-                        </td>
-                      </tr>
-                    ))}
+                    {previewRows.map((row, idx) => {
+                      const sectionLabel =
+                        row.sectionCode || row.sectionName || '—';
+                      const dayLabel = row.dayOfWeek || row.day || '—';
+                      const startLabel = row.startTime || row.start || '—';
+                      const endLabel = row.endTime || row.end || '—';
+                      return (
+                        <tr
+                          key={`${sectionLabel}-${dayLabel}-${startLabel}-${idx}`}
+                          className="hover:bg-slate-50"
+                        >
+                          <td className="px-3 py-2.5 font-semibold text-slate-900">
+                            {sectionLabel}
+                          </td>
+                          {hasSubjectColumn && (
+                            <td className="px-3 py-2.5 font-mono text-xs font-semibold text-slate-700">
+                              {row.subjectCode || '—'}
+                            </td>
+                          )}
+                          {hasScheduleColumn && (
+                            <td className="px-3 py-2.5 font-mono text-xs font-semibold text-slate-700">
+                              {row.scheduleCode || '—'}
+                            </td>
+                          )}
+                          <td className="px-3 py-2.5 font-normal text-slate-600">
+                            {row.teacherEmail || '—'}
+                          </td>
+                          <td className="px-3 py-2.5 font-semibold text-slate-700">
+                            {dayLabel}
+                          </td>
+                          <td className="px-3 py-2.5 font-medium text-slate-600 tabular-nums hudyat-tabular">
+                            {startLabel}
+                          </td>
+                          <td className="px-3 py-2.5 font-medium text-slate-600 tabular-nums hudyat-tabular">
+                            {endLabel}
+                          </td>
+                          <td className="px-3 py-2.5 font-semibold text-navy">
+                            {row.roomId}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

@@ -103,21 +103,14 @@ export const ROLE_NAV_CONFIG = Object.freeze({
   ],
 
   [ROLES.COORDINATOR]: [
+    // Live Ops
     {
       id: 'coordinator-drills',
       label: 'Drill Dashboard',
       shortLabel: 'Drills',
       to: '/coordinator/drills',
       icon: 'drills',
-      mobile: true,
-    },
-    {
-      id: 'coordinator-headcount',
-      label: 'Headcount Board',
-      shortLabel: 'Headcount',
-      to: '/coordinator/headcount',
-      matchPaths: ['/coordinator/headcount', '/headcount'],
-      icon: 'clipboard',
+      section: 'live-ops',
       mobile: true,
     },
     {
@@ -126,14 +119,48 @@ export const ROLE_NAV_CONFIG = Object.freeze({
       shortLabel: 'Reports',
       to: '/coordinator/reports',
       icon: 'chart',
+      section: 'live-ops',
       mobile: true,
     },
+    // Campus Admin (setup & roster tools — shown in desktop sidebar & Settings on mobile)
+    {
+      id: 'coordinator-campus',
+      label: 'Campus Setup',
+      shortLabel: 'Campus',
+      to: '/coordinator/campus-setup',
+      matchPaths: ['/coordinator/campus-setup', '/admin/campus-setup'],
+      icon: 'building',
+      section: 'campus-admin',
+      mobile: false,
+    },
+    {
+      id: 'coordinator-roster',
+      label: 'Roster Import',
+      shortLabel: 'Roster',
+      to: '/coordinator/roster-import',
+      matchPaths: ['/coordinator/roster-import', '/admin/roster-import'],
+      icon: 'upload',
+      section: 'campus-admin',
+      mobile: false,
+    },
+    {
+      id: 'coordinator-qr',
+      label: 'QR Sheets',
+      shortLabel: 'QR Sheets',
+      to: '/coordinator/qr-sheet',
+      matchPaths: ['/coordinator/qr-sheet', '/admin/qr-sheet'],
+      icon: 'qr',
+      section: 'campus-admin',
+      mobile: false,
+    },
+    // Shared
     {
       id: 'coordinator-route',
       label: 'Evacuation Route',
       shortLabel: 'Route',
       to: '/coordinator/route',
       icon: 'route',
+      section: 'shared',
       mobile: true,
     },
     {
@@ -142,6 +169,7 @@ export const ROLE_NAV_CONFIG = Object.freeze({
       shortLabel: 'Settings',
       to: '/settings',
       icon: 'settings',
+      section: 'shared',
       mobile: true,
     },
   ],

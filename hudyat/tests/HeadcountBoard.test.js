@@ -49,6 +49,7 @@ import {
   countRegisteredStudents,
 } from '../src/services/CampusRepository.js';
 import {
+  buildVerifiedDrillConfirmations,
   createDrillService,
   createFirestoreDrillStore,
   createInMemoryDrillStore,
@@ -59,8 +60,10 @@ import {
   NOT_IN_CLASS_GROUP,
   ROSTER_STATUSES,
   buildTeacherStandbyRoster,
+  detectIncomingCheckInNotification,
   filterExpectedEntriesByTeacherScope,
   isAssemblyDeadlinePassed,
+  isDrillActive,
   resolveHeadcountDrillSelection,
   subscribeActiveHeadcountDrill,
 } from '../src/services/HeadcountService.js';
@@ -1126,5 +1129,329 @@ describe('Role-focused Headcount Board & table pagination', () => {
     );
     expect(rosterHtml).toContain('Total Students');
     expect(rosterHtml).toContain('Registered in Firestore');
+  });
+
+  it('flags students who missed Step 1 (DCH) but confirmed Step 2 (Evacuate) with a Late badge alongside ACCOUNTED (Bug #2)', () => {
+    const deadlineMs = 1_700_000_600_000;
+    const beforeDeadline = new Date(deadlineMs - 120_000);
+    const evacDrill = {
+      id: 'drill-step-check',
+      campusId: 'cit-u',
+      title: 'Step 1/2 Tracking Drill',
+      phase: DRILL_PHASES.EVACUATE,
+      deadlineAt: Timestamp.fromMillis(deadlineMs),
+    };
+    const entries = [
+      { id: 'stu-on-time', studentUid: 'stu-on-time', displayName: 'Ana Cruz', sectionId: 'sec-1' },
+      { id: 'stu-missed-dch', studentUid: 'stu-missed-dch', displayName: 'Ben Reyes', sectionId: 'sec-1' },
+    ];
+    const checkIns = [
+      {
+        studentUid: 'stu-on-time',
+        drillId: evacDrill.id,
+        method: 'qr',
+        assemblyNodeId: 'ASM-QUAD',
+        checkedInBy: 'stu-on-time',
+        checkedInAt: Timestamp.fromMillis(deadlineMs - 180_000),
+      },
+      {
+        studentUid: 'stu-missed-dch',
+        drillId: evacDrill.id,
+        method: 'qr',
+        assemblyNodeId: 'ASM-QUAD',
+        checkedInBy: 'stu-missed-dch',
+        checkedInAt: Timestamp.fromMillis(deadlineMs - 150_000),
+      },
+    ];
+    // Only stu-on-time confirmed Step 1 (DCH); stu-missed-dch skipped Step 1 and went straight to Step 2
+    const responses = [
+      {
+        id: 'stu-on-time',
+        uid: 'stu-on-time',
+        phase: DRILL_PHASES.EVACUATE,
+        status: 'arrived',
+        dchConfirmed: true,
+        updatedAt: Timestamp.fromMillis(deadlineMs - 180_000),
+      },
+      {
+        id: 'stu-missed-dch',
+        uid: 'stu-missed-dch',
+        phase: DRILL_PHASES.EVACUATE,
+        status: 'arrived',
+        updatedAt: Timestamp.fromMillis(deadlineMs - 150_000),
+      },
+    ];
+
+    const service = new HeadcountService({
+      drill: evacDrill,
+      expectedEntries: entries,
+      checkIns,
+      responses,
+      sections: [{ id: 'sec-1', code: 'BSIT-3A', teacherUid: 'teacher-1' }],
+      users: [
+        { uid: 'stu-on-time', displayName: 'Ana Cruz', role: 'student' },
+        { uid: 'stu-missed-dch', displayName: 'Ben Reyes', role: 'student' },
+      ],
+    });
+
+    const rows = service.roster(beforeDeadline);
+    const onTimeRow = rows.find((r) => r.studentUid === 'stu-on-time');
+    const missedDchRow = rows.find((r) => r.studentUid === 'stu-missed-dch');
+
+    expect(onTimeRow).toMatchObject({
+      status: ROSTER_STATUSES.ACCOUNTED,
+      late: false,
+      missedStep1: false,
+    });
+    expect(missedDchRow).toMatchObject({
+      status: ROSTER_STATUSES.ACCOUNTED,
+      late: true,
+      missedStep1: true,
+    });
+    expect(service.totals(beforeDeadline).late).toBe(1);
+
+    const html = renderToStaticMarkup(
+      createElement(HeadcountRosterTable, {
+        rosterRows: rows,
+        groupCounts: service.counts(beforeDeadline),
+      }),
+    );
+    expect(html).toContain('ACCOUNTED');
+    expect(html).toContain('Late');
+    expect(html).toContain('Missed Step 1');
+  });
+
+  it('disables Mark Present and shows inline notice when no drill is active or drill is ended (Bug #3)', () => {
+    expect(isDrillActive(null)).toBe(false);
+    expect(isDrillActive({ id: 'active-drill', phase: DRILL_PHASES.EVACUATE })).toBe(false);
+    expect(isDrillActive({ id: 'd-1', phase: DRILL_PHASES.ENDED })).toBe(false);
+    expect(isDrillActive({ id: 'd-1', status: 'ended' })).toBe(false);
+    expect(isDrillActive({ id: 'd-1', phase: DRILL_PHASES.DCH })).toBe(true);
+
+    const teacher = {
+      uid: 'teacher-1',
+      displayName: 'Ms. Reyes',
+      email: 'reyes@cit.edu',
+      role: ROLES.TEACHER,
+      campusId: 'cit-u',
+    };
+
+    const standbyHtml = renderHeadcountPage({
+      user: teacher,
+      firebaseReady: true,
+      activeDrillId: null,
+      route: '/teacher/headcount',
+    });
+    expect(standbyHtml).toContain('No active drill — headcount actions are disabled.');
+
+    const disabledRosterHtml = renderToStaticMarkup(
+      createElement(HeadcountRosterTable, {
+        rosterRows: [
+          {
+            rowKey: 'sec-1::stu-1',
+            studentUid: 'stu-1',
+            displayName: 'Ana Cruz',
+            studentNo: '2024-00101',
+            groupKey: 'sec-1',
+            displayLabel: 'BSIT-3A',
+            status: ROSTER_STATUSES.STANDBY,
+            late: false,
+          },
+        ],
+        onMarkPresent: () => {},
+        actionsDisabled: true,
+      }),
+    );
+    expect(disabledRosterHtml).toContain('Mark Present');
+    expect(disabledRosterHtml).toMatch(/<button[^>]*disabled=""[^>]*>.*Mark Present/);
+  });
+
+  it('detects live incoming Assisted Check-Ins and renders Approve/Reject actions for pending peer check-ins (Bug #4)', () => {
+    const usersById = new Map([
+      ['stu-1', { uid: 'stu-1', displayName: 'Ana Cruz' }],
+      ['stu-2', { uid: 'stu-2', displayName: 'Ben Reyes' }],
+      ['stu-other', { uid: 'stu-other', displayName: 'Other Section Student' }],
+    ]);
+    const scopedStudentUids = new Set(['stu-1', 'stu-2']);
+
+    // Incoming unverified peer check-in in teacher's section
+    const peerNotice = detectIncomingCheckInNotification({
+      previousCheckIns: [],
+      nextCheckIns: [
+        { studentUid: 'stu-1', method: 'peer', verifiedBy: null },
+      ],
+      scopedStudentUids,
+      usersById,
+    });
+    expect(peerNotice).toMatchObject({
+      tone: 'warning',
+      studentUid: 'stu-1',
+      method: 'peer',
+    });
+    expect(peerNotice?.message).toContain('Ana Cruz');
+    expect(peerNotice?.message).toContain('Pending');
+
+    // Incoming teacher assisted check-in in teacher's section
+    const teacherNotice = detectIncomingCheckInNotification({
+      previousCheckIns: [],
+      nextCheckIns: [
+        { studentUid: 'stu-2', method: 'teacher', verifiedBy: 'teacher-1' },
+      ],
+      scopedStudentUids,
+      usersById,
+    });
+    expect(teacherNotice).toMatchObject({
+      tone: 'success',
+      studentUid: 'stu-2',
+      method: 'teacher',
+    });
+    expect(teacherNotice?.message).toContain('Ben Reyes');
+
+    // Out-of-scope student does not trigger noise for teacher
+    const ignoredNotice = detectIncomingCheckInNotification({
+      previousCheckIns: [],
+      nextCheckIns: [
+        { studentUid: 'stu-other', method: 'peer', verifiedBy: null },
+      ],
+      scopedStudentUids,
+      usersById,
+    });
+    expect(ignoredNotice).toBeNull();
+
+    // Pending peer row shows Approve & Reject actions on Teacher HeadcountRosterTable
+    const pendingHtml = renderToStaticMarkup(
+      createElement(HeadcountRosterTable, {
+        rosterRows: [
+          {
+            rowKey: 'sec-1::stu-1',
+            studentUid: 'stu-1',
+            displayName: 'Ana Cruz',
+            studentNo: '2024-00101',
+            groupKey: 'sec-1',
+            displayLabel: 'BSIT-3A',
+            status: ROSTER_STATUSES.PENDING,
+            late: false,
+          },
+        ],
+        onMarkPresent: () => {},
+        onVerifyPeer: () => {},
+        onRejectPeer: () => {},
+      }),
+    );
+    expect(pendingHtml).toContain('PENDING');
+    expect(pendingHtml).toContain('Approve');
+    expect(pendingHtml).toContain('Reject');
+  });
+
+  it('syncs Drill Dashboard Verified count across QR, Teacher, and Assisted check-ins and caps recent list to 5 most recent with +N more (Bug #6)', () => {
+    const baseMs = 1_700_000_000_000;
+    const expectedEntries = Array.from({ length: 10 }, (_, i) => ({
+      studentUid: `stu-${i + 1}`,
+      displayName: `Student ${String(i + 1).padStart(2, '0')}`,
+    }));
+
+    const checkIns = [
+      {
+        studentUid: 'stu-1',
+        method: 'qr',
+        assemblyNodeId: 'ASM-QUAD',
+        checkedInAt: Timestamp.fromMillis(baseMs + 1000),
+      },
+      {
+        studentUid: 'stu-2',
+        method: 'teacher',
+        assemblyNodeId: 'ASM-QUAD',
+        verifiedBy: 'teacher-1',
+        checkedInAt: Timestamp.fromMillis(baseMs + 2000),
+      },
+      {
+        studentUid: 'stu-3',
+        method: 'peer',
+        assemblyNodeId: 'ASM-QUAD',
+        verifiedBy: 'teacher-1',
+        checkedInAt: Timestamp.fromMillis(baseMs + 3000),
+      },
+      // Unverified peer check-in must NOT count toward Verified
+      {
+        studentUid: 'stu-4',
+        method: 'peer',
+        assemblyNodeId: 'ASM-QUAD',
+        verifiedBy: null,
+        checkedInAt: Timestamp.fromMillis(baseMs + 4000),
+      },
+      {
+        studentUid: 'stu-5',
+        method: 'qr',
+        assemblyNodeId: 'ASM-QUAD',
+        checkedInAt: Timestamp.fromMillis(baseMs + 5000),
+      },
+      {
+        studentUid: 'stu-6',
+        method: 'teacher',
+        assemblyNodeId: 'ASM-QUAD',
+        verifiedBy: 'teacher-1',
+        checkedInAt: Timestamp.fromMillis(baseMs + 6000),
+      },
+      {
+        studentUid: 'stu-7',
+        method: 'qr',
+        assemblyNodeId: 'ASM-QUAD',
+        checkedInAt: Timestamp.fromMillis(baseMs + 7000),
+      },
+      {
+        studentUid: 'stu-8',
+        method: 'peer',
+        assemblyNodeId: 'ASM-QUAD',
+        verifiedBy: 'teacher-1',
+        checkedInAt: Timestamp.fromMillis(baseMs + 8000),
+      },
+    ];
+
+    const confirmed = buildVerifiedDrillConfirmations({
+      checkIns,
+      responses: [],
+      expectedEntries,
+      campusId: 'cit-u',
+      requiresQrVerification: true,
+    });
+
+    // 7 verified total (excludes unverified peer stu-4), sorted most recent first
+    expect(confirmed).toHaveLength(7);
+    expect(confirmed.map((c) => c.uid)).toEqual([
+      'stu-8',
+      'stu-7',
+      'stu-6',
+      'stu-5',
+      'stu-3',
+      'stu-2',
+      'stu-1',
+    ]);
+    expect(confirmed[0].verificationLabel).toBe('ASSISTED');
+    expect(confirmed[1].verificationLabel).toBe('QR VERIFIED');
+    expect(confirmed[2].verificationLabel).toBe('TEACHER VERIFIED');
+
+    const metricsHtml = renderToStaticMarkup(
+      createElement(DrillMetricsSummary, {
+        expectedCount: 10,
+        countedResponses: confirmed,
+        requiresQrVerification: true,
+      }),
+    );
+
+    // Rate = 7 / 10 = 70%, Verified = 7
+    expect(metricsHtml).toContain('70%');
+    expect(metricsHtml).toContain('ASSISTED');
+    expect(metricsHtml).toContain('QR VERIFIED');
+    expect(metricsHtml).toContain('TEACHER VERIFIED');
+
+    // Capped to 5 most recent (stu-8, stu-7, stu-6, stu-5, stu-3); stu-2 & stu-1 omitted
+    expect(metricsHtml).toContain('Student 08');
+    expect(metricsHtml).toContain('Student 07');
+    expect(metricsHtml).toContain('Student 06');
+    expect(metricsHtml).toContain('Student 05');
+    expect(metricsHtml).toContain('Student 03');
+    expect(metricsHtml).not.toContain('Student 02');
+    expect(metricsHtml).not.toContain('Student 01');
+    expect(metricsHtml).toContain('+2 more');
   });
 });

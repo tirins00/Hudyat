@@ -49,56 +49,58 @@
         // Users: users/{uid}
         // Users read own profile (required on login to verify `active == true`),
         // staff read all user profiles, admins manage all writes, and coordinators
-        // may create/update student profiles during roster CSV import.
+        // may create/update student, teacher, and coordinator profiles during
+        // roster CSV import (without modifying admin accounts).
         // -------------------------------------------------------------------------
 
         match /users/{uid} {
           allow read: if isActiveUser();
           allow create: if isAdmin()
-            || (isCoordinator() && request.resource.data.role == 'student');
+            || (isCoordinator()
+                && request.resource.data.role in ['student', 'teacher', 'coordinator']);
           allow update: if isAdmin()
             || (isCoordinator()
-                && resource.data.role == 'student'
-                && request.resource.data.role == 'student');
+                && resource.data.role != 'admin'
+                && request.resource.data.role in ['student', 'teacher', 'coordinator']);
           allow delete: if isAdmin();
         }
 
         // -------------------------------------------------------------------------
         // Campuses & Indoor Map Data: campuses/{campusId}
-        // Active campus users can read; admins manage writes.
+        // Active campus users can read; admins and coordinators manage campus setup writes.
         // -------------------------------------------------------------------------
 
         match /campuses/{campusId} {
           allow read: if isActiveUser();
-          allow create, update, delete: if isAdmin();
+          allow create, update, delete: if isCoordinatorOrAdmin();
 
           match /buildings/{buildingId} {
             allow read: if isActiveUser();
-            allow create, update, delete: if isAdmin();
+            allow create, update, delete: if isCoordinatorOrAdmin();
           }
 
           match /mapNodes/{nodeId} {
             allow read: if isActiveUser();
-            allow create, update, delete: if isAdmin();
+            allow create, update, delete: if isCoordinatorOrAdmin();
           }
 
           match /mapEdges/{edgeId} {
             allow read: if isActiveUser();
-            allow create, update, delete: if isAdmin();
+            allow create, update, delete: if isCoordinatorOrAdmin();
           }
 
           match /floorPlans/{floorPlanId} {
             allow read: if isActiveUser();
-            allow create, update, delete: if isAdmin();
+            allow create, update, delete: if isCoordinatorOrAdmin();
           }
 
           match /policy/{policyId} {
             allow read: if isActiveUser();
             // Enforce safety invariant: maxFlashHz must remain strictly under 3 Hz.
-            allow create, update: if isAdmin()
+            allow create, update: if isCoordinatorOrAdmin()
               && (!('maxFlashHz' in request.resource.data)
                   || request.resource.data.maxFlashHz < 3);
-            allow delete: if isAdmin();
+            allow delete: if isCoordinatorOrAdmin();
           }
         }
 

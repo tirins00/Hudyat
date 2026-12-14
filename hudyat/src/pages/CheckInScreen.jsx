@@ -393,6 +393,7 @@ export function CheckInScreen() {
         <CheckInArrivalBanner
           nodeLabel={arrivedNodeLabel}
           arrivalTime={arrivalTime}
+          method={activeCheckIn?.method}
         />
 
         <StatusBanner tone="warning" message={duplicateNotice} />

@@ -1,15 +1,22 @@
 import { formatDuration } from '../../services/ReportService.js';
 import { SOS_STATUSES } from '../../types/models.js';
+import Button from '../ui/Button.jsx';
 import Card from '../ui/Card.jsx';
+import ErrorBanner from '../ui/ErrorBanner.jsx';
 import HudyatIcon from '../ui/HudyatIcon.jsx';
 import StatusBadge from '../ui/StatusBadge.jsx';
 
 /**
  * Unaccounted students table and SOS incident log side-by-side cards for ReportPage.
+ * Supports live SOS Acknowledge / Resolve controls when callbacks are provided.
  */
 export default function ReportIncidentsGrid({
   unaccountedStudents,
   sosIncidents,
+  onAcknowledgeSos,
+  onResolveSos,
+  sosBusyId = '',
+  sosActionError = '',
 }) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -71,46 +78,89 @@ export default function ReportIncidentsGrid({
             {sosIncidents.length}
           </StatusBadge>
         </div>
+        {sosActionError && (
+          <div className="px-4 pt-3 print:hidden">
+            <ErrorBanner message={sosActionError} />
+          </div>
+        )}
         {sosIncidents.length === 0 ? (
           <p className="p-5 text-sm font-medium text-slate-600">
             No SOS incidents were reported during this drill.
           </p>
         ) : (
           <ul className="divide-y divide-slate-200">
-            {sosIncidents.map((sos) => (
-              <li
-                key={sos.id || `${sos.uid}-${sos.nodeId}`}
-                className="p-4 space-y-1"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm font-semibold text-slate-900">
-                    {sos.nodeLabel}
-                    {sos.floor !== null ? ` · Floor ${sos.floor}` : ''}
-                  </p>
-                  <StatusBadge
-                    status={
-                      sos.status === SOS_STATUSES.RESOLVED
-                        ? 'resolved'
-                        : sos.status === SOS_STATUSES.ACKNOWLEDGED
-                          ? 'acknowledged'
-                          : 'active'
-                    }
-                  >
-                    {sos.status}
-                  </StatusBadge>
-                </div>
-                {sos.message && (
-                  <p className="text-sm font-medium text-slate-700">
-                    {sos.message}
-                  </p>
-                )}
-                <p className="text-xs font-semibold text-slate-600 tabular-nums hudyat-tabular">
-                  User: {sos.uid} · Response:{' '}
-                  {formatDuration(sos.responseTimeSec)} · Resolution:{' '}
-                  {formatDuration(sos.resolutionTimeSec)}
-                </p>
-              </li>
-            ))}
+            {sosIncidents.map((sos) => {
+              const isResolved = sos.status === SOS_STATUSES.RESOLVED;
+              const isAcknowledged = sos.status === SOS_STATUSES.ACKNOWLEDGED;
+              const canManageSos =
+                !isResolved &&
+                Boolean(sos.id) &&
+                (typeof onAcknowledgeSos === 'function' ||
+                  typeof onResolveSos === 'function');
+              const isBusy = Boolean(sosBusyId && sosBusyId === sos.id);
+
+              return (
+                <li
+                  key={sos.id || `${sos.uid}-${sos.nodeId}`}
+                  className="p-4 space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-slate-900">
+                      {sos.nodeLabel}
+                      {sos.floor !== null ? ` · Floor ${sos.floor}` : ''}
+                    </p>
+                    <StatusBadge
+                      status={
+                        isResolved
+                          ? 'resolved'
+                          : isAcknowledged
+                            ? 'acknowledged'
+                            : 'active'
+                      }
+                    >
+                      {sos.status}
+                    </StatusBadge>
+                  </div>
+                  {sos.message && (
+                    <p className="text-sm font-medium text-slate-700">
+                      {sos.message}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-slate-600 tabular-nums hudyat-tabular">
+                      User: {sos.uid} · Response:{' '}
+                      {formatDuration(sos.responseTimeSec)} · Resolution:{' '}
+                      {formatDuration(sos.resolutionTimeSec)}
+                    </p>
+                    {canManageSos && (
+                      <div className="flex flex-wrap gap-2 print:hidden">
+                        {!isAcknowledged &&
+                          typeof onAcknowledgeSos === 'function' && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() => void onAcknowledgeSos(sos.id)}
+                            >
+                              Acknowledge
+                            </Button>
+                          )}
+                        {typeof onResolveSos === 'function' && (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            disabled={isBusy}
+                            onClick={() => void onResolveSos(sos.id)}
+                          >
+                            Resolve
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </Card>

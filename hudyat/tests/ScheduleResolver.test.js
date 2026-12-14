@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   NOT_IN_CLASS_GROUP,
+  ScheduleResolver,
   groupExpectedEntries,
+  normalizeDayOfWeek,
   resolveExpectedList,
+  slotCovers,
 } from '../src/services/ScheduleResolver.js';
 
 describe('ScheduleResolver', () => {
@@ -394,5 +397,111 @@ describe('ScheduleResolver', () => {
 
     expect(entries).toHaveLength(studentCount);
     expect(elapsedMs).toBeLessThan(3000);
+  });
+
+  it('normalizes dayOfWeek across short names, full names, and numeric day indices in both resolveExpectedList and ScheduleResolver.expectedList', () => {
+    expect(normalizeDayOfWeek('Mon')).toBe('MON');
+    expect(normalizeDayOfWeek('monday')).toBe('MON');
+    expect(normalizeDayOfWeek(1)).toBe('MON');
+    expect(normalizeDayOfWeek('1')).toBe('MON');
+    expect(normalizeDayOfWeek('Tue')).toBe('TUE');
+    expect(normalizeDayOfWeek('Tuesday')).toBe('TUE');
+    expect(normalizeDayOfWeek(2)).toBe('TUE');
+    expect(normalizeDayOfWeek('Wed')).toBe('WED');
+    expect(normalizeDayOfWeek('Wednesday')).toBe('WED');
+    expect(normalizeDayOfWeek('3')).toBe('WED');
+    expect(normalizeDayOfWeek('Thu')).toBe('THU');
+    expect(normalizeDayOfWeek('Thursday')).toBe('THU');
+    expect(normalizeDayOfWeek(4)).toBe('THU');
+    expect(normalizeDayOfWeek('Fri')).toBe('FRI');
+    expect(normalizeDayOfWeek('Friday')).toBe('FRI');
+    expect(normalizeDayOfWeek(5)).toBe('FRI');
+    expect(normalizeDayOfWeek('Sat')).toBe('SAT');
+    expect(normalizeDayOfWeek('Saturday')).toBe('SAT');
+    expect(normalizeDayOfWeek(6)).toBe('SAT');
+    expect(normalizeDayOfWeek('Sun')).toBe('SUN');
+    expect(normalizeDayOfWeek('Sunday')).toBe('SUN');
+    expect(normalizeDayOfWeek(0)).toBe('SUN');
+    expect(normalizeDayOfWeek(7)).toBe('SUN');
+    expect(normalizeDayOfWeek('invalid')).toBeNull();
+
+    // Monday Nov 23, 2026 at 09:30
+    const mondayMorning = new Date(2026, 10, 23, 9, 30, 0);
+    // Thursday Dec 3, 2026 at 10:30
+    const thursdayMorning = new Date(2026, 11, 3, 10, 30, 0);
+
+    const mixedFormatSlots = [
+      {
+        id: 'slot-short',
+        sectionId: 'sec-it342',
+        roomNodeId: 'room-gle-301',
+        dayOfWeek: 'Mon',
+        startTime: '09:00',
+        endTime: '10:30',
+      },
+      {
+        id: 'slot-full',
+        sectionId: 'sec-cs301',
+        roomNodeId: 'room-nge-204',
+        dayOfWeek: 'Thursday',
+        startTime: '10:00',
+        endTime: '11:30',
+      },
+      {
+        id: 'slot-num',
+        sectionId: 'sec-cs301',
+        roomNodeId: 'room-nge-204',
+        dayOfWeek: 1,
+        startTime: '09:00',
+        endTime: '10:30',
+      },
+    ];
+
+    expect(slotCovers(mixedFormatSlots[0], mondayMorning)).toBe(true);
+    expect(slotCovers(mixedFormatSlots[1], thursdayMorning)).toBe(true);
+    expect(slotCovers(mixedFormatSlots[2], mondayMorning)).toBe(true);
+
+    // Pure functional resolver handles full/short/numeric day formats
+    const functionalEntries = resolveExpectedList({
+      students: baseStudents,
+      sections: baseSections,
+      enrollments: baseEnrollments,
+      scheduleSlots: mixedFormatSlots,
+      dateTime: { day: 'Monday', time: '09:30' },
+    });
+    expect(functionalEntries).toEqual([
+      {
+        studentUid: 'stu-1',
+        group: 'IT 342 - Section A',
+        sectionId: 'sec-it342',
+        expectedRoomId: 'room-gle-301',
+      },
+      {
+        studentUid: 'stu-2',
+        group: 'CS 301 - Section B',
+        sectionId: 'sec-cs301',
+        expectedRoomId: 'room-nge-204',
+      },
+    ]);
+
+    // Class resolver used by DrillService.startDrill() accurately populates
+    // Expected Students and preserves teacherUid on active sections
+    const sectionsWithTeachers = [
+      { ...baseSections[0], teacherUid: 'teacher-uid-1' },
+      { ...baseSections[1], teacherUid: 'teacher-uid-2' },
+    ];
+    const resolver = new ScheduleResolver({
+      users: baseStudents,
+      enrollments: baseEnrollments,
+      sections: sectionsWithTeachers,
+      scheduleSlots: mixedFormatSlots,
+    });
+
+    const thursdayEntries = resolver.expectedList(thursdayMorning, 'drill-thu');
+    expect(thursdayEntries.find((e) => e.studentUid === 'stu-2')).toMatchObject({
+      sectionId: 'sec-cs301',
+      teacherUid: 'teacher-uid-2',
+      roomNodeId: 'room-nge-204',
+    });
   });
 });

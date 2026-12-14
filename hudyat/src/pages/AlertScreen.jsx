@@ -1,14 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AppShell from '../components/AppShell.jsx';
+import { StudentLiveStateContext } from '../components/layout/ActiveDrillContext.js';
 import AlertActionGrid from '../components/student/AlertActionGrid.jsx';
 import AlertPhaseCard from '../components/student/AlertPhaseCard.jsx';
+import Button from '../components/ui/Button.jsx';
+import PageStack from '../components/ui/PageStack.jsx';
+import StatusBoard from '../components/ui/StatusBoard.jsx';
 import { useAuth } from '../routes/authContext.js';
 import {
   claimPhaseAlertTrigger,
-  findLatestDrillForCampus,
+  findActiveDrillForCampus,
   getDrillPhaseEventKey,
   isActiveDrillPhase,
+  resolveStudentDrillDisplayState,
 } from '../services/AlertCoordinator.js';
 import { DrillAlertLoop } from '../services/AlertLoopService.js';
 import { DrillService } from '../services/DrillService.js';
@@ -77,11 +82,13 @@ export default function AlertScreen({
   alertLoop = DrillAlertLoop,
 }) {
   const { user } = useAuth();
+  const studentLiveState = useContext(StudentLiveStateContext);
   const navigate = useNavigate();
   const campusId = user?.campusId || 'cit-u';
   const isStudent = !user?.role || user.role === ROLES.STUDENT;
 
-  const [drill, setDrill] = useState(null);
+  const [drills, setDrills] = useState([]);
+  const [hadActiveDrillId, setHadActiveDrillId] = useState(null);
   const [alertLoopState, setAlertLoopState] = useState(() =>
     alertLoop.getState(),
   );
@@ -93,9 +100,22 @@ export default function AlertScreen({
 
   useEffect(() => {
     return drillService.subscribeToDrills((list) => {
-      setDrill(findLatestDrillForCampus(list, campusId));
+      const nextList = Array.isArray(list) ? list : [];
+      setDrills(nextList);
+      const active = findActiveDrillForCampus(nextList, campusId);
+      if (active) {
+        setHadActiveDrillId(active.id);
+      }
     });
   }, [drillService, campusId]);
+
+  const displayState = resolveStudentDrillDisplayState({
+    drills,
+    campusId,
+    hadActiveDrillIdInSession: hadActiveDrillId,
+    justEndedDrill: studentLiveState?.justEndedDrill || null,
+  });
+  const drill = displayState.drill;
 
   useEffect(() => {
     return soundService.subscribeMute((muted) => {
@@ -109,8 +129,9 @@ export default function AlertScreen({
     });
   }, [alertLoop]);
 
-  const phase = drill?.phase || DRILL_PHASES.DCH;
-  const isLive = isActiveDrillPhase(phase);
+  const phase = displayState.phase || DRILL_PHASES.DCH;
+  const isStandby = displayState.mode === 'standby';
+  const isLive = !isStandby && isActiveDrillPhase(phase);
   const copy = PHASE_ALERT_COPY[phase] || PHASE_ALERT_COPY[DRILL_PHASES.DCH];
   const alertActive = alertLoopState.active;
 
@@ -191,6 +212,32 @@ export default function AlertScreen({
     : '/assisted-check-in';
   const sosPath = isStudent ? '/student/sos' : '/headcount';
   const primaryPath = copy.primaryTarget === 'route' ? routePath : stepPath;
+
+  if (isStandby) {
+    return (
+      <AppShell
+        title="Campus Status"
+        subtitle="Real-time earthquake drill alert monitor"
+      >
+        <PageStack gap="lg">
+          <StatusBoard
+            status="Campus Status: Normal"
+            title="Campus Status: Normal — No Active Drill"
+            description="No earthquake drill is currently active on your campus. Emergency alerts will appear here automatically if a drill begins."
+          >
+            <div className="flex flex-wrap gap-2">
+              <Button to={routePath} variant="secondary" size="sm">
+                Evacuation Route
+              </Button>
+              <Button to="/settings" variant="secondary" size="sm">
+                Settings
+              </Button>
+            </div>
+          </StatusBoard>
+        </PageStack>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell

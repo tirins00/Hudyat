@@ -159,13 +159,13 @@ export default function HeadcountGroupTable({
                     <td
                       className={
                         group.missing > 0
-                          ? 'py-3 px-3 sm:py-3.5 sm:px-4 text-right text-sm font-bold tabular-nums hudyat-tabular text-[#B91C1C]'
-                          : 'py-3 px-3 sm:py-3.5 sm:px-4 text-right text-sm font-semibold tabular-nums hudyat-tabular text-slate-600'
+                          ? 'py-3 px-3 sm:py-3.5 sm:px-4 text-right text-sm font-bold tabular-nums hudyat-tabular text-[#B91C1C] align-middle whitespace-nowrap'
+                          : 'py-3 px-3 sm:py-3.5 sm:px-4 text-right text-sm font-semibold tabular-nums hudyat-tabular text-slate-600 align-middle whitespace-nowrap'
                       }
                     >
                       <span>{group.missing}</span>
                       {!isDeadlinePassed && unaccountedCount > 0 && (
-                        <span className="ml-2 text-xs font-medium text-slate-600">
+                        <span className="block sm:inline sm:ml-2 text-[11px] sm:text-xs font-medium text-slate-600">
                           ({unaccountedCount} unaccounted)
                         </span>
                       )}

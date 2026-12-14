@@ -7,16 +7,45 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 
+export const NO_ACTIVE_DRILL_ERROR =
+  'No active drill — headcount actions are disabled.';
+
+/**
+ * Enforces that a check-in mutation targets a real, active drill ID
+ * (rejecting empty IDs, the placeholder `'active-drill'`, and ended drills).
+ *
+ * @param {string | null | undefined} drillId
+ * @param {{ phase?: string, status?: string } | null | undefined} [drill]
+ */
+export function assertValidActiveDrillId(drillId, drill = null) {
+  const normalized = String(drillId ?? '').trim();
+  if (!normalized || normalized === 'active-drill') {
+    throw new Error(NO_ACTIVE_DRILL_ERROR);
+  }
+  if (drill) {
+    const phase = String(drill.phase ?? '').trim().toLowerCase();
+    const status = String(drill.status ?? '').trim().toLowerCase();
+    if (phase === 'ended' || status === 'ended') {
+      throw new Error(NO_ACTIVE_DRILL_ERROR);
+    }
+  }
+  return normalized;
+}
+
 /**
  * Firestore-backed CheckInStore using `drills/{drillId}/checkIns/{studentUid}`
  * with transaction-guarded create-if-absent to guarantee at most one check-in per student.
  */
 export function createFirestoreCheckInStore(db, drillId) {
-  const refFor = (studentUid) =>
-    doc(db, 'drills', drillId, 'checkIns', studentUid);
+  const refFor = (studentUid) => {
+    const validDrillId = assertValidActiveDrillId(drillId);
+    return doc(db, 'drills', validDrillId, 'checkIns', studentUid);
+  };
 
   return {
     async getCheckIn(studentUid) {
+      const normalized = String(drillId ?? '').trim();
+      if (!normalized || normalized === 'active-drill') return null;
       const snap = await getDoc(refFor(studentUid));
       if (!snap.exists()) return null;
       return { ...snap.data(), studentUid: snap.id };
@@ -105,6 +134,7 @@ export function createMemoryCheckInStore(initial = [], callbacks) {
 export class CheckInService {
   constructor(options) {
     this.drillId = options.drillId;
+    this.drill = options.drill ?? null;
     this.actorUid = options.actorUid;
     this.qrCodeParser = options.qrCodeParser;
     this.store = options.store;
@@ -114,14 +144,22 @@ export class CheckInService {
   }
 
   /**
+   * Ensures a valid, active drill exists before mutating any check-in document.
+   */
+  assertActiveDrill() {
+    return assertValidActiveDrillId(this.drillId, this.drill);
+  }
+
+  /**
    * UC-5.1: Scans and validates an assembly QR code, then records a verified QR check-in.
    * Accepts any valid assembly area on campus (even if different from assigned area).
    */
   async checkInQr(code, studentUid = this.actorUid) {
+    const validDrillId = this.assertActiveDrill();
     const nodeRef = this.qrCodeParser.parseAssembly(code);
     const checkIn = {
       studentUid,
-      drillId: this.drillId,
+      drillId: validDrillId,
       method: 'qr',
       assemblyNodeId: nodeRef.nodeId,
       checkedInBy: studentUid,
@@ -142,10 +180,11 @@ export class CheckInService {
    * and records an idempotent verified check-in with `method: 'manual_code'`.
    */
   async checkInManualCode(code, studentUid = this.actorUid) {
+    const validDrillId = this.assertActiveDrill();
     const nodeRef = this.qrCodeParser.parseAssembly(code);
     const checkIn = {
       studentUid,
-      drillId: this.drillId,
+      drillId: validDrillId,
       method: 'manual_code',
       assemblyNodeId: nodeRef.nodeId,
       checkedInBy: studentUid,
@@ -169,9 +208,10 @@ export class CheckInService {
     assemblyNodeId = this.defaultAssemblyNodeId,
     sectionId,
   ) {
+    const validDrillId = this.assertActiveDrill();
     const checkIn = {
       studentUid,
-      drillId: this.drillId,
+      drillId: validDrillId,
       method: 'teacher',
       assemblyNodeId,
       ...(sectionId ? { sectionId } : {}),
@@ -196,9 +236,10 @@ export class CheckInService {
     assemblyNodeId = this.defaultAssemblyNodeId,
     sectionId,
   ) {
+    const validDrillId = this.assertActiveDrill();
     const checkIn = {
       studentUid,
-      drillId: this.drillId,
+      drillId: validDrillId,
       method: 'peer',
       assemblyNodeId,
       ...(sectionId ? { sectionId } : {}),
@@ -219,6 +260,7 @@ export class CheckInService {
    * UC-5.2: Teacher confirms a pending peer check-in, setting `verifiedBy`.
    */
   async verify(studentUid) {
+    this.assertActiveDrill();
     const existing = await this.store.getCheckIn(studentUid);
     if (!existing) {
       throw new Error('No check-in record found for this student.');
@@ -234,6 +276,7 @@ export class CheckInService {
    * returns to Unaccounted.
    */
   async rejectPeerCheckIn(studentUid) {
+    this.assertActiveDrill();
     const existing = await this.store.getCheckIn(studentUid);
     if (!existing) return;
     if (existing.method !== 'peer' || existing.verifiedBy) {

@@ -1,23 +1,30 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import AppShell from '../components/AppShell.jsx';
 import ActiveDrillStatusCard from '../components/coordinator/ActiveDrillStatusCard.jsx';
 import DrillControlBar from '../components/coordinator/DrillControlBar.jsx';
 import DrillHeaderActions from '../components/coordinator/DrillHeaderActions.jsx';
 import DrillMetricsSummary from '../components/coordinator/DrillMetricsSummary.jsx';
 import DrillPhaseTracker from '../components/coordinator/DrillPhaseTracker.jsx';
+import HeadcountSosAlertList from '../components/teacher/HeadcountSosAlertList.jsx';
 import ErrorBanner from '../components/ui/ErrorBanner.jsx';
 import PageGrid from '../components/ui/PageGrid.jsx';
 import PageStack from '../components/ui/PageStack.jsx';
 import { useAuth } from '../routes/authContext.js';
 import {
   canViewTotalStudents,
+  getMapNodes,
   subscribeCampusStudentCount,
 } from '../services/CampusRepository.js';
 import {
   DRILL_PHASE_ORDER,
   DrillService,
+  buildVerifiedDrillConfirmations,
 } from '../services/DrillService.js';
-import { isVerifiedEvacuationResponse } from '../services/QrCodeParser.js';
+import {
+  acknowledgeSos,
+  resolveSos,
+  subscribeToSosAlerts,
+} from '../services/SosService.js';
 import {
   DRILL_PHASES,
   DRILL_SCENARIOS,
@@ -30,12 +37,25 @@ const PHASE_LABELS = Object.freeze({
   [DRILL_PHASES.ENDED]: 'Ended',
 });
 
-export default function DrillDashboard({ drillService = DrillService }) {
+export default function DrillDashboard({
+  drillService = DrillService,
+  sosStore = null,
+}) {
   const { user } = useAuth();
   const [drills, setDrills] = useState([]);
   const [selectedDrillId, setSelectedDrillId] = useState('');
   const [expectedEntries, setExpectedEntries] = useState([]);
   const [responses, setResponses] = useState([]);
+  const [checkInsState, setCheckInsState] = useState({
+    drillId: '',
+    items: [],
+  });
+  const [sosState, setSosState] = useState({ drillId: '', items: [] });
+  const [sosActionError, setSosActionError] = useState('');
+  const [mapNodesState, setMapNodesState] = useState({
+    campusId: '',
+    items: [],
+  });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -60,19 +80,58 @@ export default function DrillDashboard({ drillService = DrillService }) {
     if (!activeDrill?.id) {
       return;
     }
+    const drillId = activeDrill.id;
     const unsubExp = drillService.subscribeToExpectedEntries(
-      activeDrill.id,
+      drillId,
       setExpectedEntries,
     );
-    const unsubResp = drillService.subscribeToResponses(
-      activeDrill.id,
-      setResponses,
+    const unsubResp = drillService.subscribeToResponses(drillId, setResponses);
+    const unsubCheckIns =
+      typeof drillService.subscribeToCheckIns === 'function'
+        ? drillService.subscribeToCheckIns(drillId, (items) => {
+            setCheckInsState({ drillId, items });
+          })
+        : () => {};
+    const unsubSos = subscribeToSosAlerts(
+      drillId,
+      (alerts) => {
+        setSosState({ drillId, items: alerts });
+      },
+      {
+        ...(sosStore ? { store: sosStore } : {}),
+        onError: (err) => {
+          setSosActionError(err?.message || 'Unable to load live SOS alerts.');
+        },
+      },
     );
     return () => {
       unsubExp();
       unsubResp();
+      unsubCheckIns();
+      unsubSos();
     };
-  }, [drillService, activeDrill?.id]);
+  }, [drillService, activeDrill?.id, sosStore]);
+
+  const activeDrillCampusId = activeDrill?.campusId || user?.campusId || 'cit-u';
+
+  useEffect(() => {
+    if (!activeDrillCampusId) {
+      return undefined;
+    }
+    let cancelled = false;
+    getMapNodes(activeDrillCampusId)
+      .then((nodes) => {
+        if (!cancelled) {
+          setMapNodesState({ campusId: activeDrillCampusId, items: nodes });
+        }
+      })
+      .catch(() => {
+        // Ignore transient map node lookup errors; zoneId/zoneLabel still render cleanly.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeDrillCampusId]);
 
   const isCoordinator =
     user?.role === ROLES.COORDINATOR || user?.role === ROLES.ADMIN;
@@ -137,19 +196,110 @@ export default function DrillDashboard({ drillService = DrillService }) {
       ? DRILL_PHASE_ORDER[currentIdx + 1]
       : null;
 
-  const requiresQrVerification =
+  const activeDrillId = activeDrill?.id || '';
+  const activeCheckIns = useMemo(
+    () =>
+      activeDrillId && checkInsState.drillId === activeDrillId
+        ? checkInsState.items
+        : [],
+    [activeDrillId, checkInsState],
+  );
+
+  const requiresQrVerification = Boolean(
     activeDrill &&
-    (activeDrill.phase === DRILL_PHASES.EVACUATE ||
-      activeDrill.phase === DRILL_PHASES.ENDED);
-  const countedResponses = requiresQrVerification
-    ? responses.filter((r) =>
-        isVerifiedEvacuationResponse(r, activeDrill.campusId || 'cit-u'),
-      )
-    : responses;
+      (activeDrill.phase === DRILL_PHASES.EVACUATE ||
+        activeDrill.phase === DRILL_PHASES.ENDED),
+  );
+  const countedResponses = useMemo(
+    () =>
+      buildVerifiedDrillConfirmations({
+        checkIns: activeCheckIns,
+        responses,
+        expectedEntries,
+        campusId: activeDrillCampusId,
+        requiresQrVerification,
+      }),
+    [
+      activeCheckIns,
+      responses,
+      expectedEntries,
+      activeDrillCampusId,
+      requiresQrVerification,
+    ],
+  );
 
   const isLive =
     activeDrill?.phase === DRILL_PHASES.DCH ||
     activeDrill?.phase === DRILL_PHASES.EVACUATE;
+
+  const sosAlerts = useMemo(
+    () => (activeDrillId && sosState.drillId === activeDrillId ? sosState.items : []),
+    [activeDrillId, sosState],
+  );
+  const incomingSosAlerts = useMemo(
+    () => sosAlerts.filter((s) => s.status !== 'resolved'),
+    [sosAlerts],
+  );
+  const resolvedSosCount = sosAlerts.length - incomingSosAlerts.length;
+
+  const sosUsersList = useMemo(() => {
+    const byUid = new Map();
+    for (const entry of expectedEntries) {
+      const uid = entry.studentUid || entry.id;
+      if (uid && !byUid.has(uid)) {
+        byUid.set(uid, { uid, displayName: entry.displayName || uid });
+      }
+    }
+    for (const resp of responses) {
+      const uid = resp.uid || resp.id;
+      if (uid && !byUid.has(uid)) {
+        byUid.set(uid, { uid, displayName: resp.displayName || uid });
+      }
+    }
+    return Array.from(byUid.values());
+  }, [expectedEntries, responses]);
+
+  const activeNodesList = useMemo(
+    () =>
+      mapNodesState.campusId === activeDrillCampusId ? mapNodesState.items : [],
+    [mapNodesState, activeDrillCampusId],
+  );
+
+  const actorUid = user?.uid || 'coordinator';
+
+  async function handleAcknowledgeSos(sosId) {
+    if (!activeDrill?.id) return;
+    setSosActionError('');
+    try {
+      await acknowledgeSos(
+        activeDrill.id,
+        sosId,
+        actorUid,
+        sosStore ? { store: sosStore } : undefined,
+      );
+    } catch (err) {
+      setSosActionError(
+        err instanceof Error ? err.message : 'Failed to acknowledge SOS.',
+      );
+    }
+  }
+
+  async function handleResolveSos(sosId) {
+    if (!activeDrill?.id) return;
+    setSosActionError('');
+    try {
+      await resolveSos(
+        activeDrill.id,
+        sosId,
+        actorUid,
+        sosStore ? { store: sosStore } : undefined,
+      );
+    } catch (err) {
+      setSosActionError(
+        err instanceof Error ? err.message : 'Failed to resolve SOS.',
+      );
+    }
+  }
 
   return (
     <AppShell
@@ -198,6 +348,17 @@ export default function DrillDashboard({ drillService = DrillService }) {
               countedResponsesCount={countedResponses.length}
               expectedCount={expectedEntries.length}
               requiresQrVerification={Boolean(requiresQrVerification)}
+            />
+
+            <HeadcountSosAlertList
+              incomingSosAlerts={incomingSosAlerts}
+              resolvedSosCount={resolvedSosCount}
+              sosActionError={sosActionError}
+              activeUsersList={sosUsersList}
+              activeNodesList={activeNodesList}
+              activeResponsesList={responses}
+              onAcknowledgeSos={handleAcknowledgeSos}
+              onResolveSos={handleResolveSos}
             />
 
             <PageGrid cols={2}>

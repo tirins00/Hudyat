@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../src/firebase/config.js', () => ({ auth: {}, db: {} }));
 
 import RosterCsvPanel from '../src/components/coordinator/RosterCsvPanel.jsx';
+import ReportIncidentsGrid from '../src/components/coordinator/ReportIncidentsGrid.jsx';
 import ScheduleCsvPanel from '../src/components/coordinator/ScheduleCsvPanel.jsx';
 import {
   getMobileNavItems,
@@ -17,6 +18,7 @@ import CheckInHeaderActions from '../src/components/student/CheckInHeaderActions
 import SosHeaderActions from '../src/components/student/SosHeaderActions.jsx';
 import AssistedHeaderActions from '../src/components/teacher/AssistedHeaderActions.jsx';
 import HeadcountHeaderActions from '../src/components/teacher/HeadcountHeaderActions.jsx';
+import HeadcountSosAlertList from '../src/components/teacher/HeadcountSosAlertList.jsx';
 import {
   PREFERENCES_STORAGE_KEYS,
   PreferencesContext,
@@ -25,10 +27,12 @@ import {
   writeShowDemoControls,
   writeSidebarCollapsed,
 } from '../src/context/preferencesStore.js';
+import CampusSetupPage from '../src/pages/CampusSetupPage.jsx';
 import SettingsPage from '../src/pages/SettingsPage.jsx';
 import { AuthContext } from '../src/routes/authContext.js';
+import RoleRouter from '../src/routes/RoleRouter.jsx';
 import { ROLE_HOME_PATHS, getRoleHomePath } from '../src/services/AuthService.js';
-import { ROLES } from '../src/types/models.js';
+import { ROLES, SOS_STATUSES } from '../src/types/models.js';
 
 function createMemoryStorage() {
   const store = new Map();
@@ -89,19 +93,53 @@ describe('Role-scoped navigation (desktop sidebar & mobile bottom nav)', () => {
     expect(getMobileNavItems(ROLES.TEACHER)).toHaveLength(4);
   });
 
-  it('scopes Coordinator nav to exactly 5 items and hides Admin-only setup items', () => {
-    const items = getRoleNavItems(ROLES.COORDINATOR);
-    expect(items.map((i) => i.label)).toEqual([
+  it('grants Coordinator Campus Setup, Roster Import, and QR Sheets while removing redundant Headcount Board', () => {
+    const sections = getRoleNavSections(ROLES.COORDINATOR);
+    expect(sections.map((s) => s.label)).toEqual([
+      'Live Ops',
+      'Campus Admin',
+      'Shared',
+    ]);
+    expect(sections[0].items.map((i) => i.label)).toEqual([
       'Drill Dashboard',
-      'Headcount Board',
+      'Drill Reports',
+    ]);
+    expect(sections[1].items.map((i) => i.label)).toEqual([
+      'Campus Setup',
+      'Roster Import',
+      'QR Sheets',
+    ]);
+    expect(sections[2].items.map((i) => i.label)).toEqual([
+      'Evacuation Route',
+      'Settings',
+    ]);
+
+    const allCoordinatorItems = getRoleNavItems(ROLES.COORDINATOR);
+    expect(allCoordinatorItems.some((i) => i.label === 'Headcount Board')).toBe(
+      false,
+    );
+    expect(allCoordinatorItems.some((i) => i.label === 'Campus Setup')).toBe(
+      true,
+    );
+    expect(allCoordinatorItems.some((i) => i.label === 'Roster Import')).toBe(
+      true,
+    );
+
+    const mobileCoordinatorItems = getMobileNavItems(ROLES.COORDINATOR);
+    expect(mobileCoordinatorItems.length).toBeLessThanOrEqual(5);
+    expect(mobileCoordinatorItems.map((i) => i.label)).toEqual([
+      'Drill Dashboard',
       'Drill Reports',
       'Evacuation Route',
       'Settings',
     ]);
-    expect(items.some((i) => i.label === 'Campus Setup')).toBe(false);
-    expect(items.some((i) => i.label === 'Roster Import')).toBe(false);
-    expect(items.some((i) => i.label === 'QR Sheets')).toBe(false);
-    expect(getMobileNavItems(ROLES.COORDINATOR)).toHaveLength(5);
+
+    // Teacher Headcount Board remains intact at /teacher/headcount
+    const teacherItems = getRoleNavItems(ROLES.TEACHER);
+    expect(teacherItems[0]).toMatchObject({
+      label: 'Headcount Board',
+      to: '/teacher/headcount',
+    });
   });
 
   it('groups Admin nav into Live Ops, Campus Admin, and Shared without Admin Home, and keeps mobile nav <= 5 items', () => {
@@ -450,5 +488,123 @@ describe('Settings page, Demo Mode controls gating, and Admin CSV templates', ()
     expect(schedulePreviewHtml).toContain('SEC-01');
     expect(schedulePreviewHtml).toContain('SEC-15');
     expect(schedulePreviewHtml).not.toContain('SEC-16');
+  });
+
+  it('grants Coordinator full Campus Setup & Roster Import access in RoleRouter, CampusSetupPage, and SettingsPage, and keeps live SOS controls accessible', () => {
+    const prefsValue = {
+      sidebarCollapsed: false,
+      setSidebarCollapsed: () => {},
+      toggleSidebarCollapsed: () => {},
+      showDemoControls: false,
+      setShowDemoControls: () => {},
+    };
+    const coordinatorUser = {
+      uid: 'coord-1',
+      displayName: 'DRRM Coordinator',
+      email: 'coord@cit.edu',
+      role: ROLES.COORDINATOR,
+      campusId: 'cit-u',
+    };
+
+    const renderWithCoordinator = (route, element) =>
+      renderToStaticMarkup(
+        createElement(
+          MemoryRouter,
+          { initialEntries: [route] },
+          createElement(
+            PreferencesContext.Provider,
+            { value: prefsValue },
+            createElement(
+              AuthContext.Provider,
+              {
+                value: {
+                  user: coordinatorUser,
+                  loading: false,
+                  logout: () => Promise.resolve(),
+                },
+              },
+              element,
+            ),
+          ),
+        ),
+      );
+
+    // Coordinator SettingsPage shows Campus Admin setup links & CSV template utilities
+    const coordSettingsHtml = renderWithCoordinator(
+      '/settings',
+      createElement(SettingsPage),
+    );
+    expect(coordSettingsHtml).toContain('Campus Setup');
+    expect(coordSettingsHtml).toContain('Roster Import');
+    expect(coordSettingsHtml).toContain('QR Sheets');
+    expect(coordSettingsHtml).toContain('Download Sample Roster CSV');
+    expect(coordSettingsHtml).toContain('Download Sample Schedule CSV');
+
+    // Coordinator CampusSetupPage has full write access (no Read-only banner)
+    const coordCampusHtml = renderWithCoordinator(
+      '/coordinator/campus-setup',
+      createElement(CampusSetupPage),
+    );
+    expect(coordCampusHtml).toContain('Campus Setup &amp; Map Graph');
+    expect(coordCampusHtml).not.toContain('Read-only view');
+
+    // RoleRouter grants Coordinator access to /admin/campus-setup and /admin/roster-import
+    const adminCampusViaCoordinator = renderWithCoordinator(
+      '/admin/campus-setup',
+      createElement(RoleRouter),
+    );
+    expect(adminCampusViaCoordinator).toContain('Campus Setup &amp; Map Graph');
+
+    const adminRosterViaCoordinator = renderWithCoordinator(
+      '/admin/roster-import',
+      createElement(RoleRouter),
+    );
+    expect(adminRosterViaCoordinator).toContain('Roster &amp; Schedule Import');
+
+    // Live SOS Acknowledge & Resolve controls remain accessible on Drill Reports and Drill Dashboard
+    const reportSosHtml = renderToStaticMarkup(
+      createElement(ReportIncidentsGrid, {
+        unaccountedStudents: [],
+        sosIncidents: [
+          {
+            id: 'sos-live-1',
+            uid: 'stu-1',
+            nodeId: 'NGE-301',
+            nodeLabel: 'NGE 301',
+            floor: 3,
+            message: 'Injured / Need medical help',
+            status: SOS_STATUSES.ACTIVE,
+            responseTimeSec: null,
+            resolutionTimeSec: null,
+          },
+        ],
+        onAcknowledgeSos: () => {},
+        onResolveSos: () => {},
+      }),
+    );
+    expect(reportSosHtml).toContain('Acknowledge');
+    expect(reportSosHtml).toContain('Resolve');
+
+    const dashboardSosHtml = renderToStaticMarkup(
+      createElement(HeadcountSosAlertList, {
+        incomingSosAlerts: [
+          {
+            id: 'sos-live-2',
+            uid: 'stu-2',
+            nodeId: 'NGE-302',
+            zoneLabel: 'NGE 302',
+            message: 'Trapped / Cannot exit',
+            status: 'active',
+          },
+        ],
+        resolvedSosCount: 0,
+        activeUsersList: [{ uid: 'stu-2', displayName: 'Ben Reyes' }],
+        onAcknowledgeSos: () => {},
+        onResolveSos: () => {},
+      }),
+    );
+    expect(dashboardSosHtml).toContain('Ben Reyes');
+    expect(dashboardSosHtml).toContain('Acknowledge');
+    expect(dashboardSosHtml).toContain('Resolve');
   });
 });

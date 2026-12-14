@@ -2,6 +2,7 @@ import { Timestamp } from 'firebase/firestore';
 import { describe, expect, it, vi } from 'vitest';
 import {
   CheckInService,
+  NO_ACTIVE_DRILL_ERROR,
   createMemoryCheckInStore,
 } from '../src/services/CheckInService.js';
 import { isVerifiedCheckIn } from '../src/services/HeadcountService.js';
@@ -276,5 +277,47 @@ describe('CheckInService', () => {
     expect(onDuplicate).toHaveBeenCalledTimes(1);
     expect(dup.assemblyNodeId).toBe('assembly-a');
     expect(dup.checkedInAt).toEqual(firstTs);
+  });
+
+  it('blocks check-in writes when drillId is missing, placeholder active-drill, or drill has ended (Bug #3)', async () => {
+    const store = createMemoryCheckInStore();
+
+    const emptyDrillService = new CheckInService({
+      drillId: '',
+      actorUid: 'teacher-1',
+      defaultAssemblyNodeId: 'assembly-b',
+      qrCodeParser: parser,
+      store,
+    });
+    await expect(emptyDrillService.markPresent('stu-1')).rejects.toThrow(
+      NO_ACTIVE_DRILL_ERROR,
+    );
+
+    const placeholderService = new CheckInService({
+      drillId: 'active-drill',
+      actorUid: 'stu-peer',
+      defaultAssemblyNodeId: 'assembly-b',
+      qrCodeParser: parser,
+      store,
+    });
+    await expect(placeholderService.peerCheckIn('stu-1')).rejects.toThrow(
+      NO_ACTIVE_DRILL_ERROR,
+    );
+
+    const endedDrillService = new CheckInService({
+      drillId: 'drill-ended-1',
+      drill: { id: 'drill-ended-1', phase: 'ended', status: 'ended' },
+      actorUid: 'teacher-1',
+      defaultAssemblyNodeId: 'assembly-b',
+      qrCodeParser: parser,
+      store,
+    });
+    await expect(endedDrillService.markPresent('stu-1')).rejects.toThrow(
+      NO_ACTIVE_DRILL_ERROR,
+    );
+    await expect(
+      endedDrillService.checkInQr('hudyat://citu-main/assembly-a', 'stu-1'),
+    ).rejects.toThrow(NO_ACTIVE_DRILL_ERROR);
+    expect(await store.getCheckIn('stu-1')).toBeNull();
   });
 });

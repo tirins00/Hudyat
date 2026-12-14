@@ -183,17 +183,9 @@ function RoleRouter() {
           }
         />
         <Route
-          path="/coordinator/headcount"
-          element={
-            <RoleGuard allowedRole={ROLES.COORDINATOR}>
-              <HeadcountBoard />
-            </RoleGuard>
-          }
-        />
-        <Route
           path="/coordinator/expected-list"
           element={
-            <RoleGuard allowedRole={ROLES.COORDINATOR}>
+            <RoleGuard allowedRoles={[ROLES.COORDINATOR, ROLES.ADMIN]}>
               <ExpectedListPage />
             </RoleGuard>
           }
@@ -209,7 +201,7 @@ function RoleRouter() {
         <Route
           path="/coordinator/campus-setup"
           element={
-            <RoleGuard allowedRole={ROLES.COORDINATOR}>
+            <RoleGuard allowedRoles={[ROLES.COORDINATOR, ROLES.ADMIN]}>
               <CampusSetupPage />
             </RoleGuard>
           }
@@ -217,7 +209,7 @@ function RoleRouter() {
         <Route
           path="/coordinator/qr-sheet"
           element={
-            <RoleGuard allowedRole={ROLES.COORDINATOR}>
+            <RoleGuard allowedRoles={[ROLES.COORDINATOR, ROLES.ADMIN]}>
               <QrSheet />
             </RoleGuard>
           }
@@ -225,7 +217,7 @@ function RoleRouter() {
         <Route
           path="/coordinator/roster-import"
           element={
-            <RoleGuard allowedRole={ROLES.COORDINATOR}>
+            <RoleGuard allowedRoles={[ROLES.COORDINATOR, ROLES.ADMIN]}>
               <RosterImportPage />
             </RoleGuard>
           }
@@ -233,7 +225,7 @@ function RoleRouter() {
         <Route
           path="/coordinator/reports"
           element={
-            <RoleGuard allowedRole={ROLES.COORDINATOR}>
+            <RoleGuard allowedRoles={[ROLES.COORDINATOR, ROLES.ADMIN]}>
               <ReportPage />
             </RoleGuard>
           }
@@ -259,7 +251,7 @@ function RoleRouter() {
         <Route
           path="/admin/qr-sheet"
           element={
-            <RoleGuard allowedRole={ROLES.ADMIN}>
+            <RoleGuard allowedRoles={[ROLES.COORDINATOR, ROLES.ADMIN]}>
               <QrSheet />
             </RoleGuard>
           }
@@ -267,7 +259,7 @@ function RoleRouter() {
         <Route
           path="/admin/roster-import"
           element={
-            <RoleGuard allowedRole={ROLES.ADMIN}>
+            <RoleGuard allowedRoles={[ROLES.COORDINATOR, ROLES.ADMIN]}>
               <RosterImportPage />
             </RoleGuard>
           }
@@ -275,7 +267,7 @@ function RoleRouter() {
         <Route
           path="/admin/reports"
           element={
-            <RoleGuard allowedRole={ROLES.ADMIN}>
+            <RoleGuard allowedRoles={[ROLES.COORDINATOR, ROLES.ADMIN]}>
               <ReportPage />
             </RoleGuard>
           }
@@ -283,7 +275,7 @@ function RoleRouter() {
         <Route
           path="/admin/campus-setup"
           element={
-            <RoleGuard allowedRole={ROLES.ADMIN}>
+            <RoleGuard allowedRoles={[ROLES.COORDINATOR, ROLES.ADMIN]}>
               <CampusSetupPage />
             </RoleGuard>
           }
@@ -318,9 +310,7 @@ function RoleRouter() {
         <Route
           path="/headcount"
           element={
-            <RoleGuard
-              allowedRoles={[ROLES.COORDINATOR, ROLES.TEACHER, ROLES.ADMIN]}
-            >
+            <RoleGuard allowedRoles={[ROLES.TEACHER, ROLES.ADMIN]}>
               <HeadcountBoard />
             </RoleGuard>
           }

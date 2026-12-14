@@ -1,12 +1,24 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../src/firebase/config.js', () => ({ auth: {}, db: {} }));
+
 import DrillPhaseTracker from '../src/components/coordinator/DrillPhaseTracker.jsx';
+import { StudentLiveStateContext } from '../src/components/layout/ActiveDrillContext.js';
 import AlertPhaseCard from '../src/components/student/AlertPhaseCard.jsx';
+import CheckInArrivalBanner from '../src/components/student/CheckInArrivalBanner.jsx';
+import DchConfirmationCard from '../src/components/student/DchConfirmationCard.jsx';
 import EvacuationCheckInCard from '../src/components/student/EvacuationCheckInCard.jsx';
+import StepSavedBanner from '../src/components/student/StepSavedBanner.jsx';
+import { PreferencesContext } from '../src/context/preferencesStore.js';
+import AlertScreen from '../src/pages/AlertScreen.jsx';
+import StepScreen from '../src/pages/StepScreen.jsx';
+import { AuthContext } from '../src/routes/authContext.js';
+import { resolveStudentDrillDisplayState } from '../src/services/AlertCoordinator.js';
 import { DRILL_PHASE_ORDER } from '../src/services/DrillService.js';
-import { DRILL_PHASES } from '../src/types/models.js';
+import { DRILL_PHASES, RESPONSE_STATUSES, ROLES } from '../src/types/models.js';
 
 const PHASE_LABELS = Object.freeze({
   [DRILL_PHASES.DCH]: 'Drop, Cover & Hold',
@@ -135,6 +147,226 @@ describe('UI polish fixes', () => {
       expect(html).not.toContain('Haptic / Vibration:');
       expect(html).not.toContain('Not supported on this device');
       expect(html).not.toContain('Sound:');
+    });
+  });
+
+  describe('Step 1 & Step 2 high-contrast green Success Confirmation states (Bug #8)', () => {
+    it('renders green Success Confirmation cards & banners with checkmark, timestamp, and zone/method for both Step 1 and Step 2', () => {
+      const confirmedAt = new Date('2026-12-14T09:15:30+08:00');
+
+      const step1Saved = {
+        phase: DRILL_PHASES.DCH,
+        status: RESPONSE_STATUSES.DCH_ACKNOWLEDGED,
+        method: 'one_tap',
+        note: 'Under desk in NGE-301',
+        updatedAt: confirmedAt,
+      };
+      const dchConfirmedHtml = renderToStaticMarkup(
+        createElement(DchConfirmationCard, {
+          note: '',
+          onNoteChange: () => {},
+          submitting: false,
+          saved: step1Saved,
+          onConfirm: () => {},
+        }),
+      );
+      expect(dchConfirmedHtml).toContain('bg-[#F0FDF4]');
+      expect(dchConfirmedHtml).toContain('Drop, Cover &amp; Hold Confirmed');
+      expect(dchConfirmedHtml).toContain('Step 1 Confirmed');
+      expect(dchConfirmedHtml).toContain('Confirmed at');
+      expect(dchConfirmedHtml).toContain('1-Tap Confirmation');
+      expect(dchConfirmedHtml).toContain('Under desk in NGE-301');
+      expect(dchConfirmedHtml).not.toContain('1-Tap Safety Confirmation');
+
+      const step1BannerHtml = renderToStaticMarkup(
+        createElement(StepSavedBanner, { saved: step1Saved }),
+      );
+      expect(step1BannerHtml).toContain('Step 1 Confirmed — Drop, Cover &amp; Hold');
+      expect(step1BannerHtml).toContain('STEP 1 CONFIRMED');
+      expect(step1BannerHtml).toContain('1-Tap Confirmation');
+
+      const step2Saved = {
+        phase: DRILL_PHASES.EVACUATE,
+        status: RESPONSE_STATUSES.ARRIVED,
+        nodeId: 'ASM-QUAD',
+        qrCode: 'HUDYAT|cit-u|assembly|ASM-QUAD',
+        verifiedQr: true,
+        method: 'qr',
+        updatedAt: confirmedAt,
+      };
+      const evacConfirmedHtml = renderToStaticMarkup(
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(EvacuationCheckInCard, {
+            expectedCampusId: 'cit-u',
+            hintCode: 'ASM-QUAD',
+            showManualFallback: false,
+            onToggleManualFallback: () => {},
+            manualCodeInput: '',
+            onManualCodeChange: () => {},
+            onQrDecoded: () => {},
+            onVerifyManualCode: () => {},
+            verifiedScan: null,
+            onResetScan: () => {},
+            scanError: '',
+            note: '',
+            onNoteChange: () => {},
+            submitting: false,
+            saved: step2Saved,
+            confirmSectionRef: null,
+            assistedCheckInPath: '/student/assisted-check-in',
+            onSubmit: () => {},
+          }),
+        ),
+      );
+      expect(evacConfirmedHtml).toContain('bg-[#F0FDF4]');
+      expect(evacConfirmedHtml).toContain('Safe Arrival Confirmed');
+      expect(evacConfirmedHtml).toContain('ASM-QUAD');
+      expect(evacConfirmedHtml).toContain('Assembly QR Scan');
+      expect(evacConfirmedHtml).toContain('Confirmed at');
+      expect(evacConfirmedHtml).not.toContain('1. Scan Official Assembly Area QR Code');
+
+      const arrivalBannerHtml = renderToStaticMarkup(
+        createElement(CheckInArrivalBanner, {
+          nodeLabel: 'Quadrangle Assembly',
+          arrivalTime: '09:16',
+          method: 'qr',
+        }),
+      );
+      expect(arrivalBannerHtml).toContain('ARRIVED - Quadrangle Assembly - 09:16');
+      expect(arrivalBannerHtml).toContain('Assembly QR Scan');
+    });
+  });
+
+  describe('Neutral Standby vs. live All Clear transition (Bug #9)', () => {
+    it('separates historical ended drills (standby) from a drill that just ended during the active session (just_ended)', () => {
+      const historicalEnded = [
+        { id: 'drill-old', campusId: 'cit-u', phase: DRILL_PHASES.ENDED, title: 'Last Week Drill' },
+      ];
+
+      // Opening app with only past ended drills -> Standby (NOT Drill Ended)
+      expect(
+        resolveStudentDrillDisplayState({
+          drills: historicalEnded,
+          campusId: 'cit-u',
+          hadActiveDrillIdInSession: null,
+        }),
+      ).toEqual({
+        mode: 'standby',
+        drill: null,
+        phase: null,
+      });
+
+      // Active drill running -> active
+      const liveDrills = [
+        { id: 'drill-live', campusId: 'cit-u', phase: DRILL_PHASES.EVACUATE, title: 'Live Drill' },
+      ];
+      expect(
+        resolveStudentDrillDisplayState({
+          drills: liveDrills,
+          campusId: 'cit-u',
+          hadActiveDrillIdInSession: 'drill-live',
+        }),
+      ).toEqual({
+        mode: 'active',
+        drill: liveDrills[0],
+        phase: DRILL_PHASES.EVACUATE,
+      });
+
+      // Same session's active drill transitions to ENDED -> just_ended (All Clear)
+      const transitionedDrills = [
+        { id: 'drill-live', campusId: 'cit-u', phase: DRILL_PHASES.ENDED, title: 'Live Drill' },
+      ];
+      expect(
+        resolveStudentDrillDisplayState({
+          drills: transitionedDrills,
+          campusId: 'cit-u',
+          hadActiveDrillIdInSession: 'drill-live',
+        }),
+      ).toEqual({
+        mode: 'just_ended',
+        drill: transitionedDrills[0],
+        phase: DRILL_PHASES.ENDED,
+      });
+    });
+
+    it('renders calm neutral Standby on StepScreen & AlertScreen when no drill is active, and All Clear when a session drill just ended', () => {
+      const student = {
+        uid: 'stu-1',
+        displayName: 'Ana Cruz',
+        email: 'ana@cit.edu',
+        role: ROLES.STUDENT,
+        campusId: 'cit-u',
+      };
+      const prefs = {
+        sidebarCollapsed: false,
+        showDemoControls: false,
+        toggleSidebarCollapsed: () => {},
+        setSidebarCollapsed: () => {},
+        setShowDemoControls: () => {},
+      };
+      const stubDrillService = {
+        subscribeToDrills: () => () => {},
+        getUserResponse: async () => null,
+      };
+
+      const renderStudentPage = (route, liveState, element) =>
+        renderToStaticMarkup(
+          createElement(
+            MemoryRouter,
+            { initialEntries: [route] },
+            createElement(
+              PreferencesContext.Provider,
+              { value: prefs },
+              createElement(
+                AuthContext.Provider,
+                { value: { user: student, loading: false, logout: async () => {} } },
+                createElement(
+                  StudentLiveStateContext.Provider,
+                  { value: liveState },
+                  element,
+                ),
+              ),
+            ),
+          ),
+        );
+
+      // Neutral Standby on StepScreen
+      const standbyStepHtml = renderStudentPage(
+        '/student/step',
+        { activeDrill: null, justEndedDrill: null, activeSos: null, dismissJustEnded: () => {} },
+        createElement(StepScreen, { drillService: stubDrillService }),
+      );
+      expect(standbyStepHtml).toContain('Campus Status: Normal — No Active Drill');
+      expect(standbyStepHtml).toContain('Evacuation Route');
+      expect(standbyStepHtml).toContain('Assisted Check-In (Standby)');
+      expect(standbyStepHtml).toContain('Settings');
+      expect(standbyStepHtml).not.toContain('Drill Ended');
+
+      // Neutral Standby on AlertScreen
+      const standbyAlertHtml = renderStudentPage(
+        '/student/alert',
+        { activeDrill: null, justEndedDrill: null, activeSos: null, dismissJustEnded: () => {} },
+        createElement(AlertScreen, { drillService: stubDrillService }),
+      );
+      expect(standbyAlertHtml).toContain('Campus Status: Normal — No Active Drill');
+      expect(standbyAlertHtml).not.toContain('DROP. COVER. HOLD.');
+
+      // Live session drill just ended -> All Clear / Drill Ended on StepScreen
+      const justEndedStepHtml = renderStudentPage(
+        '/student/step',
+        {
+          activeDrill: null,
+          justEndedDrill: { id: 'drill-live', campusId: 'cit-u', phase: DRILL_PHASES.ENDED, title: 'Morning Drill' },
+          activeSos: null,
+          dismissJustEnded: () => {},
+        },
+        createElement(StepScreen, { drillService: stubDrillService }),
+      );
+      expect(justEndedStepHtml).toContain('All Clear');
+      expect(justEndedStepHtml).toContain('Drill Ended');
+      expect(justEndedStepHtml).toContain('Return to Standby');
     });
   });
 });

@@ -20,6 +20,7 @@ export default function AssistedRosterTable({
   onPageChange,
   checkInByStudent,
   canVerifyOrMarkPresent,
+  actionsDisabled = false,
   onMarkPresent,
   onSubmitPeerCheckIn,
   onConfirmPeer,
@@ -135,6 +136,7 @@ export default function AssistedRosterTable({
                           <Button
                             variant="success"
                             size="sm"
+                            disabled={actionsDisabled}
                             onClick={() => void onMarkPresent(student)}
                           >
                             <HudyatIcon
@@ -147,6 +149,7 @@ export default function AssistedRosterTable({
                           <Button
                             variant="primary"
                             size="sm"
+                            disabled={actionsDisabled}
                             onClick={() => void onSubmitPeerCheckIn(student)}
                           >
                             Check in (Peer)
@@ -158,6 +161,7 @@ export default function AssistedRosterTable({
                             <Button
                               variant="success"
                               size="sm"
+                              disabled={actionsDisabled}
                               onClick={() => void onConfirmPeer(student)}
                             >
                               Confirm
@@ -165,6 +169,7 @@ export default function AssistedRosterTable({
                             <Button
                               variant="danger"
                               size="sm"
+                              disabled={actionsDisabled}
                               onClick={() => void onRejectPeer(student)}
                             >
                               Reject

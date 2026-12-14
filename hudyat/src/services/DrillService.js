@@ -20,7 +20,178 @@ import {
   RESPONSE_STATUSES,
   ROLES,
 } from '../types/models.js';
+import { isVerifiedEvacuationResponse } from './QrCodeParser.js';
 import { NOT_IN_CLASS_GROUP, ScheduleResolver } from './ScheduleResolver.js';
+
+export const VERIFICATION_LABELS = Object.freeze({
+  QR: 'QR VERIFIED',
+  TEACHER: 'TEACHER VERIFIED',
+  ASSISTED: 'ASSISTED',
+});
+
+function toEpochMillis(value) {
+  if (value === null || value === undefined) return 0;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  if (value instanceof Date) {
+    const ms = value.getTime();
+    return Number.isNaN(ms) ? 0 : ms;
+  }
+  if (typeof value === 'object') {
+    if (typeof value.toMillis === 'function') {
+      const ms = value.toMillis();
+      return Number.isFinite(ms) ? ms : 0;
+    }
+    if (typeof value.seconds === 'number') {
+      return value.seconds * 1000;
+    }
+  }
+  return 0;
+}
+
+function isVerifiedCheckInRecord(checkIn) {
+  if (!checkIn || typeof checkIn !== 'object') return false;
+  if (
+    checkIn.method === 'qr' ||
+    checkIn.method === 'teacher' ||
+    checkIn.method === 'manual_code'
+  ) {
+    return true;
+  }
+  if (checkIn.method === 'peer') {
+    return Boolean(
+      typeof checkIn.verifiedBy === 'string' && checkIn.verifiedBy.trim().length > 0,
+    );
+  }
+  return false;
+}
+
+/**
+ * Resolves the verification badge label (`QR VERIFIED`, `TEACHER VERIFIED`,
+ * or `ASSISTED`) for a confirmed check-in or response entry.
+ */
+export function getVerificationLabel(entry) {
+  if (entry?.verificationLabel) return entry.verificationLabel;
+  const method = String(entry?.method || entry?.source || '').trim().toLowerCase();
+  if (method === 'teacher') return VERIFICATION_LABELS.TEACHER;
+  if (method === 'peer' || method === 'assisted') {
+    return VERIFICATION_LABELS.ASSISTED;
+  }
+  return VERIFICATION_LABELS.QR;
+}
+
+/**
+ * Bug #6: Combines verified `checkIns` (QR, manual code, teacher Mark Present,
+ * and teacher-verified peer Assisted check-ins) with QR-verified `responses` so
+ * Admin/Coordinator Drill Dashboard Verified count & Rate % match Drill Reports
+ * exactly, sorted by most recent confirmation timestamp descending.
+ */
+export function buildVerifiedDrillConfirmations({
+  checkIns = [],
+  responses = [],
+  expectedEntries = [],
+  campusId = 'cit-u',
+  requiresQrVerification = false,
+} = {}) {
+  const nameByUid = new Map();
+  for (const entry of expectedEntries ?? []) {
+    const uid = String(entry?.studentUid || entry?.id || '').trim();
+    if (uid && entry?.displayName) {
+      nameByUid.set(uid, entry.displayName);
+    }
+  }
+  for (const resp of responses ?? []) {
+    const uid = String(resp?.uid || resp?.id || '').trim();
+    if (uid && resp?.displayName && !nameByUid.has(uid)) {
+      nameByUid.set(uid, resp.displayName);
+    }
+  }
+
+  if (!requiresQrVerification) {
+    const deduped = new Map();
+    for (const r of responses ?? []) {
+      const uid = String(r?.uid || r?.id || '').trim();
+      if (!uid) continue;
+      const confirmedAtMs =
+        toEpochMillis(r.updatedAt) ||
+        toEpochMillis(r.updatedAtMillis) ||
+        toEpochMillis(r.dchConfirmedAt) ||
+        toEpochMillis(r.dchConfirmedAtMillis);
+      deduped.set(uid, {
+        ...r,
+        uid,
+        id: uid,
+        displayName: r.displayName || nameByUid.get(uid) || uid,
+        confirmedAtMs,
+      });
+    }
+    return Array.from(deduped.values()).sort(
+      (a, b) =>
+        (b.confirmedAtMs || 0) - (a.confirmedAtMs || 0) ||
+        String(a.displayName || a.uid).localeCompare(
+          String(b.displayName || b.uid),
+        ),
+    );
+  }
+
+  const confirmedByUid = new Map();
+
+  for (const ci of checkIns ?? []) {
+    if (!isVerifiedCheckInRecord(ci)) continue;
+    const uid = String(ci.studentUid || ci.id || '').trim();
+    if (!uid) continue;
+
+    const verificationLabel = getVerificationLabel(ci);
+    const confirmedAtMs =
+      toEpochMillis(ci.checkedInAt) ||
+      toEpochMillis(ci.updatedAt) ||
+      toEpochMillis(ci.updatedAtMillis);
+    const nodeId = ci.assemblyNodeId || ci.nodeId || '';
+
+    confirmedByUid.set(uid, {
+      id: uid,
+      uid,
+      studentUid: uid,
+      displayName: ci.displayName || nameByUid.get(uid) || uid,
+      status:
+        ci.method === 'teacher'
+          ? 'marked_present'
+          : ci.method === 'peer'
+            ? 'peer_verified'
+            : RESPONSE_STATUSES.ARRIVED,
+      method: ci.method,
+      nodeId,
+      currentNodeId: nodeId,
+      verificationLabel,
+      confirmedAtMs,
+    });
+  }
+
+  for (const r of responses ?? []) {
+    const uid = String(r?.uid || r?.id || '').trim();
+    if (!uid || confirmedByUid.has(uid)) continue;
+    if (!isVerifiedEvacuationResponse(r, campusId)) continue;
+
+    const confirmedAtMs =
+      toEpochMillis(r.updatedAt) || toEpochMillis(r.updatedAtMillis);
+    confirmedByUid.set(uid, {
+      ...r,
+      id: uid,
+      uid,
+      studentUid: uid,
+      displayName: r.displayName || nameByUid.get(uid) || uid,
+      verificationLabel: getVerificationLabel(r),
+      confirmedAtMs,
+    });
+  }
+
+  return Array.from(confirmedByUid.values()).sort(
+    (a, b) =>
+      (b.confirmedAtMs || 0) - (a.confirmedAtMs || 0) ||
+      String(a.displayName || a.uid).localeCompare(
+        String(b.displayName || b.uid),
+      ),
+  );
+}
 
 export const DRILL_PHASE_ORDER = Object.freeze([
   DRILL_PHASES.DCH,
@@ -134,6 +305,7 @@ export function createInMemoryDrillStore(seed = {}) {
   const drills = new Map();
   const expectedEntries = new Map();
   const responses = new Map();
+  const checkIns = new Map();
   const listeners = new Set();
 
   const campusUsers = Array.isArray(seed.users || seed.students)
@@ -163,6 +335,7 @@ export function createInMemoryDrillStore(seed = {}) {
     drills.set(d.id, { ...d });
     expectedEntries.set(d.id, new Map());
     responses.set(d.id, new Map());
+    checkIns.set(d.id, new Map());
   }
 
   for (const [drillId, list] of Object.entries(seed.expectedEntries || {})) {
@@ -175,6 +348,12 @@ export function createInMemoryDrillStore(seed = {}) {
     if (!responses.has(drillId)) responses.set(drillId, new Map());
     const map = responses.get(drillId);
     for (const item of list) map.set(item.uid || item.id, { ...item });
+  }
+
+  for (const [drillId, list] of Object.entries(seed.checkIns || {})) {
+    if (!checkIns.has(drillId)) checkIns.set(drillId, new Map());
+    const map = checkIns.get(drillId);
+    for (const item of list) map.set(item.studentUid || item.id, { ...item });
   }
 
   const notify = () => {
@@ -200,6 +379,7 @@ export function createInMemoryDrillStore(seed = {}) {
       drills.set(drill.id, { ...drill });
       if (!expectedEntries.has(drill.id)) expectedEntries.set(drill.id, new Map());
       if (!responses.has(drill.id)) responses.set(drill.id, new Map());
+      if (!checkIns.has(drill.id)) checkIns.set(drill.id, new Map());
       notify();
       return drills.get(drill.id);
     },
@@ -250,6 +430,10 @@ export function createInMemoryDrillStore(seed = {}) {
       const map = responses.get(drillId);
       return map ? Array.from(map.values()) : [];
     },
+    async getCheckIns(drillId) {
+      const map = checkIns.get(drillId);
+      return map ? Array.from(map.values()) : [];
+    },
     async getUserResponse(drillId, uid) {
       const map = responses.get(drillId);
       return map ? map.get(uid) || null : null;
@@ -259,9 +443,15 @@ export function createInMemoryDrillStore(seed = {}) {
       if (!responses.has(drillId)) responses.set(drillId, new Map());
       const map = responses.get(drillId);
       const existing = map.get(uid) || {};
+      const isDchConfirmation =
+        payload.phase === DRILL_PHASES.DCH ||
+        payload.status === RESPONSE_STATUSES.DCH_ACKNOWLEDGED;
       const next = {
         ...existing,
         ...payload,
+        ...(isDchConfirmation
+          ? { dchConfirmed: true, dchConfirmedAtMillis: Date.now() }
+          : {}),
         id: uid,
         uid,
         drillId,
@@ -407,7 +597,15 @@ export function createFirestoreDrillStore(firestoreDb = db) {
     },
     async getResponses(drillId) {
       const snap = await getDocs(collection(firestoreDb, 'drills', drillId, 'responses'));
-      return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      return snap.docs.map((d) => ({ id: d.id, uid: d.data().uid || d.id, ...d.data() }));
+    },
+    async getCheckIns(drillId) {
+      const snap = await getDocs(collection(firestoreDb, 'drills', drillId, 'checkIns'));
+      return snap.docs.map((d) => ({
+        id: d.id,
+        studentUid: d.data().studentUid || d.id,
+        ...d.data(),
+      }));
     },
     async getUserResponse(drillId, uid) {
       const snap = await getDoc(doc(firestoreDb, 'drills', drillId, 'responses', uid));
@@ -415,8 +613,14 @@ export function createFirestoreDrillStore(firestoreDb = db) {
     },
     async upsertResponse(drillId, uid, payload) {
       const ref = doc(firestoreDb, 'drills', drillId, 'responses', uid);
+      const isDchConfirmation =
+        payload.phase === DRILL_PHASES.DCH ||
+        payload.status === RESPONSE_STATUSES.DCH_ACKNOWLEDGED;
       const next = {
         ...payload,
+        ...(isDchConfirmation
+          ? { dchConfirmed: true, dchConfirmedAt: serverTimestamp() }
+          : {}),
         id: uid,
         uid,
         drillId,
@@ -451,7 +655,27 @@ export function createFirestoreDrillStore(firestoreDb = db) {
     subscribeResponses(drillId, callback) {
       return onSnapshot(
         collection(firestoreDb, 'drills', drillId, 'responses'),
-        (snap) => callback(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+        (snap) =>
+          callback(
+            snap.docs.map((d) => ({
+              id: d.id,
+              uid: d.data().uid || d.id,
+              ...d.data(),
+            })),
+          ),
+      );
+    },
+    subscribeCheckIns(drillId, callback) {
+      return onSnapshot(
+        collection(firestoreDb, 'drills', drillId, 'checkIns'),
+        (snap) =>
+          callback(
+            snap.docs.map((d) => ({
+              ...d.data(),
+              id: d.id,
+              studentUid: d.data().studentUid || d.id,
+            })),
+          ),
       );
     },
   };
@@ -643,6 +867,9 @@ export function createDrillService(store = createFirestoreDrillStore()) {
     async getResponses(drillId) {
       return store.getResponses(drillId);
     },
+    async getCheckIns(drillId) {
+      return store.getCheckIns ? store.getCheckIns(drillId) : [];
+    },
     async getUserResponse(drillId, uid) {
       return store.getUserResponse(drillId, uid);
     },
@@ -715,6 +942,25 @@ export function createDrillService(store = createFirestoreDrillStore()) {
       const emit = async () => {
         if (!active) return;
         const list = await store.getResponses(drillId);
+        if (active) callback(list);
+      };
+      emit();
+      const unsub = store.subscribe(emit);
+      return () => {
+        active = false;
+        unsub();
+      };
+    },
+    subscribeToCheckIns(drillId, callback) {
+      if (store.subscribeCheckIns) return store.subscribeCheckIns(drillId, callback);
+      if (!store.getCheckIns) {
+        callback([]);
+        return () => {};
+      }
+      let active = true;
+      const emit = async () => {
+        if (!active) return;
+        const list = await store.getCheckIns(drillId);
         if (active) callback(list);
       };
       emit();

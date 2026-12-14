@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import AppShell from '../components/AppShell.jsx';
 import ImportTypeTabs from '../components/coordinator/ImportTypeTabs.jsx';
 import RosterCsvPanel from '../components/coordinator/RosterCsvPanel.jsx';
@@ -14,9 +14,11 @@ import {
 import {
   importRosterToFirestore,
   importSchedulesToFirestore,
+  parseClassMetadataFromFilename,
   parseRosterCsv,
   parseScheduleCsv,
 } from '../services/RosterImporter.js';
+import { ROLES } from '../types/models.js';
 
 const TABS = Object.freeze({
   ROSTER: 'roster',
@@ -28,16 +30,45 @@ function RosterImportPage() {
   const [activeTab, setActiveTab] = useState(TABS.ROSTER);
 
   const [rosterFileName, setRosterFileName] = useState('');
-  const [rosterRows, setRosterRows] = useState([]);
-  const [rosterErrors, setRosterErrors] = useState([]);
+  const [rosterCsvText, setRosterCsvText] = useState('');
+  const [rosterSubjectCode, setRosterSubjectCode] = useState('');
+  const [rosterSectionCode, setRosterSectionCode] = useState('');
+  const [rosterScheduleCode, setRosterScheduleCode] = useState('');
   const [isImportingRoster, setIsImportingRoster] = useState(false);
+  const [rosterProgress, setRosterProgress] = useState(null);
+  const [rosterSummary, setRosterSummary] = useState(null);
   const [rosterStatus, setRosterStatus] = useState('');
   const [rosterImportError, setRosterImportError] = useState('');
+
+  const parsedRoster = useMemo(() => {
+    if (!rosterCsvText) {
+      return { rows: [], errors: [], hasSectionColumn: false };
+    }
+    return parseRosterCsv(rosterCsvText, {
+      sectionCode: rosterSectionCode,
+      subjectCode: rosterSubjectCode,
+      scheduleCode: rosterScheduleCode,
+    });
+  }, [rosterCsvText, rosterSectionCode, rosterSubjectCode, rosterScheduleCode]);
+
+  const rosterRows = parsedRoster.rows;
+  const rosterErrors = parsedRoster.errors;
+  const hasRosterSectionColumn = parsedRoster.hasSectionColumn;
+  const needsRosterSectionCode = useMemo(
+    () =>
+      rosterRows.some(
+        (row) =>
+          (row.role || ROLES.STUDENT) === ROLES.STUDENT &&
+          !String(row.sectionCode || row.sectionName || '').trim(),
+      ),
+    [rosterRows],
+  );
 
   const [scheduleFileName, setScheduleFileName] = useState('');
   const [scheduleRows, setScheduleRows] = useState([]);
   const [scheduleErrors, setScheduleErrors] = useState([]);
   const [isImportingSchedules, setIsImportingSchedules] = useState(false);
+  const [scheduleSummary, setScheduleSummary] = useState(null);
   const [scheduleStatus, setScheduleStatus] = useState('');
   const [scheduleImportError, setScheduleImportError] = useState('');
 
@@ -65,25 +96,35 @@ function RosterImportPage() {
   async function handleRosterFileChange(event) {
     const file = event.target.files?.[0];
     setRosterStatus('');
+    setRosterSummary(null);
+    setRosterProgress(null);
     setRosterImportError('');
 
     if (!file) {
       setRosterFileName('');
-      setRosterRows([]);
-      setRosterErrors([]);
+      setRosterCsvText('');
       return;
     }
 
     setRosterFileName(file.name);
+    const extracted = parseClassMetadataFromFilename(file.name);
+    if (
+      extracted.subjectCode ||
+      extracted.sectionCode ||
+      extracted.scheduleCode
+    ) {
+      setRosterSubjectCode(extracted.subjectCode);
+      setRosterSectionCode(extracted.sectionCode);
+      setRosterScheduleCode(extracted.scheduleCode);
+    }
     const text = await file.text();
-    const result = parseRosterCsv(text);
-    setRosterRows(result.rows);
-    setRosterErrors(result.errors);
+    setRosterCsvText(text);
   }
 
   async function handleScheduleFileChange(event) {
     const file = event.target.files?.[0];
     setScheduleStatus('');
+    setScheduleSummary(null);
     setScheduleImportError('');
 
     if (!file) {
@@ -101,21 +142,33 @@ function RosterImportPage() {
   }
 
   async function handleImportRoster() {
-    if (!campusId || rosterRows.length === 0 || rosterErrors.length > 0) {
+    if (
+      !campusId ||
+      rosterRows.length === 0 ||
+      rosterErrors.length > 0 ||
+      needsRosterSectionCode
+    ) {
       return;
     }
 
     setIsImportingRoster(true);
     setRosterStatus('');
+    setRosterSummary(null);
+    setRosterProgress(null);
     setRosterImportError('');
 
     try {
       const summary = await importRosterToFirestore({
         campusId,
         rows: rosterRows,
+        sectionCode: rosterSectionCode,
+        subjectCode: rosterSubjectCode,
+        scheduleCode: rosterScheduleCode,
+        onProgress: setRosterProgress,
       });
+      setRosterSummary(summary);
       setRosterStatus(
-        `Imported ${summary.sectionsCount} sections, ${summary.studentsCount} students, ${summary.enrollmentsCount} enrollments.`,
+        `Imported ${summary.sectionsCount} sections, ${summary.usersCount} user profiles (${summary.authCreatedCount} Auth created, ${summary.existingLinkedCount} existing linked/updated), and ${summary.enrollmentsCount} enrollments.`,
       );
     } catch (error) {
       console.error('Roster import failed:', error);
@@ -126,6 +179,7 @@ function RosterImportPage() {
       );
     } finally {
       setIsImportingRoster(false);
+      setRosterProgress(null);
     }
   }
 
@@ -136,6 +190,7 @@ function RosterImportPage() {
 
     setIsImportingSchedules(true);
     setScheduleStatus('');
+    setScheduleSummary(null);
     setScheduleImportError('');
 
     try {
@@ -143,8 +198,13 @@ function RosterImportPage() {
         campusId,
         rows: scheduleRows,
       });
+      setScheduleSummary(summary);
+      const teacherDetail =
+        summary.teachersLinkedCount > 0
+          ? `, linked ${summary.teachersLinkedCount} teacher(s)`
+          : '';
       setScheduleStatus(
-        `Imported ${summary.sectionsCount} sections, ${summary.slotsCount} schedule slots.`,
+        `Imported ${summary.sectionsCount} sections, ${summary.slotsCount} schedule slots${teacherDetail}.`,
       );
     } catch (error) {
       console.error('Schedule import failed:', error);
@@ -162,6 +222,7 @@ function RosterImportPage() {
     Boolean(campusId) &&
     rosterRows.length > 0 &&
     rosterErrors.length === 0 &&
+    !needsRosterSectionCode &&
     !isImportingRoster;
 
   const canImportSchedules =
@@ -173,7 +234,7 @@ function RosterImportPage() {
   return (
     <AppShell
       title="Roster & Schedule Import"
-      subtitle="Upload validated CSV files to populate sections, student enrollments, and class schedules."
+      subtitle="Upload validated CSV files to populate sections, user accounts, student enrollments, and class schedules."
     >
       <PageStack gap="lg">
         {!campusId && (
@@ -203,7 +264,17 @@ function RosterImportPage() {
             fileName={rosterFileName}
             rows={rosterRows}
             errors={rosterErrors}
+            hasSectionColumn={hasRosterSectionColumn}
+            subjectCode={rosterSubjectCode}
+            sectionCode={rosterSectionCode}
+            scheduleCode={rosterScheduleCode}
+            needsSectionCode={needsRosterSectionCode}
+            onSubjectCodeChange={setRosterSubjectCode}
+            onSectionCodeChange={setRosterSectionCode}
+            onScheduleCodeChange={setRosterScheduleCode}
             status={rosterStatus}
+            importProgress={rosterProgress}
+            importSummary={rosterSummary}
             importError={rosterImportError}
             isImporting={isImportingRoster}
             canImport={canImportRoster}
@@ -218,6 +289,7 @@ function RosterImportPage() {
             rows={scheduleRows}
             errors={scheduleErrors}
             status={scheduleStatus}
+            importSummary={scheduleSummary}
             importError={scheduleImportError}
             isImporting={isImportingSchedules}
             canImport={canImportSchedules}

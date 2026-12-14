@@ -27,6 +27,9 @@ export default function HeadcountRosterTable({
   selectedGroupKey = null,
   onSelectGroup,
   onMarkPresent,
+  onVerifyPeer,
+  onRejectPeer,
+  actionsDisabled = false,
   markingStudentUid = '',
   title = 'Student Roster',
   subtitle,
@@ -78,7 +81,8 @@ export default function HeadcountRosterTable({
   }, [rosterRows, trimmedSearch]);
 
   const pagination = paginateItems(filteredRows, currentPageInput, pageSize);
-  const showQuickAction = typeof onMarkPresent === 'function';
+  const showQuickAction =
+    typeof onMarkPresent === 'function' || typeof onVerifyPeer === 'function';
   const colSpanCount = showQuickAction ? 5 : 4;
 
   const defaultSubtitle =
@@ -173,11 +177,11 @@ export default function HeadcountRosterTable({
               <th scope="col" className="hidden md:table-cell py-3 px-4 text-xs font-semibold">
                 Section / Group
               </th>
-              <th scope="col" className="py-2.5 px-3 sm:py-3 sm:px-4 text-xs font-semibold">
+              <th scope="col" className="py-2.5 px-3 sm:py-3 sm:px-4 text-xs font-semibold min-w-[116px]">
                 Status
               </th>
               {showQuickAction && (
-                <th scope="col" className="py-2.5 px-3 sm:py-3 sm:px-4 text-xs font-semibold text-right">
+                <th scope="col" className="py-2.5 px-3 sm:py-3 sm:px-4 text-xs font-semibold text-right min-w-[144px]">
                   Check-In
                 </th>
               )}
@@ -197,26 +201,33 @@ export default function HeadcountRosterTable({
               </tr>
             ) : (
               pagination.items.map((row) => {
-                const canQuickMark =
-                  showQuickAction &&
+                const isPendingPeer = row.status === ROSTER_STATUSES.PENDING;
+                const canMarkStudent =
+                  typeof onMarkPresent === 'function' &&
                   (row.status === ROSTER_STATUSES.UNACCOUNTED ||
                     row.status === ROSTER_STATUSES.MISSING ||
-                    row.status === ROSTER_STATUSES.PENDING);
+                    row.status === ROSTER_STATUSES.STANDBY ||
+                    (isPendingPeer && typeof onVerifyPeer !== 'function'));
+                const canVerifyPeer =
+                  isPendingPeer && typeof onVerifyPeer === 'function';
                 const isBusy = markingStudentUid === row.studentUid;
+                const stableKey =
+                  row.rowKey ||
+                  `${row.groupKey || row.sectionId || 'roster'}::${row.studentUid}`;
 
                 return (
                   <tr
-                    key={row.rowKey || row.studentUid}
-                    className={
+                    key={stableKey}
+                    className={`align-middle ${
                       row.status === ROSTER_STATUSES.SOS ||
                       row.status === ROSTER_STATUSES.MISSING
                         ? 'bg-[#FEF2F2]/50 hover:bg-[#FEF2F2]/80'
                         : 'hover:bg-slate-50'
-                    }
+                    }`}
                   >
-                    <td className="py-3 px-3 sm:py-3.5 sm:px-4 text-sm font-semibold text-slate-900">
-                      <div>{row.displayName}</div>
-                      <div className="sm:hidden text-[11px] font-medium text-slate-600 mt-0.5 tabular-nums">
+                    <td className="py-3 px-3 sm:py-3.5 sm:px-4 text-sm font-semibold text-slate-900 min-w-[140px]">
+                      <div className="truncate">{row.displayName}</div>
+                      <div className="sm:hidden text-[11px] font-medium text-slate-600 mt-0.5 tabular-nums truncate">
                         {row.studentNo ? `${row.studentNo} · ` : ''}
                         {row.displayLabel}
                       </div>
@@ -226,14 +237,14 @@ export default function HeadcountRosterTable({
                         </div>
                       )}
                     </td>
-                    <td className="hidden sm:table-cell py-3.5 px-4 text-sm font-mono font-medium text-slate-600 tabular-nums">
+                    <td className="hidden sm:table-cell py-3.5 px-4 text-sm font-mono font-medium text-slate-600 tabular-nums whitespace-nowrap">
                       {row.studentNo || '—'}
                     </td>
-                    <td className="hidden md:table-cell py-3.5 px-4 text-sm font-semibold text-slate-700">
+                    <td className="hidden md:table-cell py-3.5 px-4 text-sm font-semibold text-slate-700 whitespace-nowrap">
                       {row.displayLabel}
                     </td>
-                    <td className="py-3 px-3 sm:py-3.5 sm:px-4 text-sm">
-                      <div className="inline-flex flex-wrap items-center gap-2">
+                    <td className="py-3 px-3 sm:py-3.5 sm:px-4 text-sm min-w-[116px]">
+                      <div className="inline-flex flex-wrap items-center gap-1.5">
                         <StatusBadge
                           status={ROSTER_BADGE_STATUS[row.status] || 'idle'}
                           pulse={row.status === ROSTER_STATUSES.SOS}
@@ -241,38 +252,74 @@ export default function HeadcountRosterTable({
                           {row.status}
                         </StatusBadge>
                         {row.late && (
-                          <span className="rounded-full bg-[#F59E0B]/20 px-2.5 py-0.5 text-xs font-semibold text-[#92400E]">
+                          <span
+                            title={
+                              row.missedStep1
+                                ? 'Missed Step 1 (Drop, Cover & Hold) — confirmed Step 2 (Evacuate)'
+                                : 'Checked in after assembly deadline'
+                            }
+                            className="rounded-full bg-[#F59E0B]/20 px-2.5 py-0.5 text-xs font-semibold text-[#92400E] whitespace-nowrap"
+                          >
                             Late
                           </span>
                         )}
                       </div>
                     </td>
                     {showQuickAction && (
-                      <td className="py-2.5 px-4 text-right">
-                        {canQuickMark ? (
-                          <Button
-                            variant="success"
-                            size="sm"
-                            disabled={isBusy}
-                            onClick={() => void onMarkPresent(row)}
-                          >
-                            <HudyatIcon
-                              name="check-circle"
-                              className="h-4 w-4 shrink-0"
-                            />
-                            <span>
-                              {isBusy ? 'Marking…' : 'Mark Present'}
+                      <td className="py-2.5 px-3 sm:px-4 text-right min-w-[144px] whitespace-nowrap">
+                        <div className="inline-flex min-h-12 items-center justify-end gap-2">
+                          {canVerifyPeer ? (
+                            <>
+                              <Button
+                                variant="success"
+                                size="sm"
+                                disabled={actionsDisabled || isBusy}
+                                aria-label={`Approve peer check-in for ${row.displayName}`}
+                                onClick={() => void onVerifyPeer(row)}
+                              >
+                                <HudyatIcon
+                                  name="check-circle"
+                                  className="h-4 w-4 shrink-0"
+                                />
+                                <span>{isBusy ? 'Saving…' : 'Approve'}</span>
+                              </Button>
+                              {typeof onRejectPeer === 'function' && (
+                                <Button
+                                  variant="danger"
+                                  size="sm"
+                                  disabled={actionsDisabled || isBusy}
+                                  aria-label={`Reject peer check-in for ${row.displayName}`}
+                                  onClick={() => void onRejectPeer(row)}
+                                >
+                                  <span>Reject</span>
+                                </Button>
+                              )}
+                            </>
+                          ) : canMarkStudent ? (
+                            <Button
+                              variant="success"
+                              size="sm"
+                              disabled={actionsDisabled || isBusy}
+                              onClick={() => void onMarkPresent(row)}
+                            >
+                              <HudyatIcon
+                                name="check-circle"
+                                className="h-4 w-4 shrink-0"
+                              />
+                              <span>
+                                {isBusy ? 'Marking…' : 'Mark Present'}
+                              </span>
+                            </Button>
+                          ) : row.status === ROSTER_STATUSES.ACCOUNTED ? (
+                            <span className="text-xs font-semibold text-[#15803D]">
+                              Accounted
                             </span>
-                          </Button>
-                        ) : row.status === ROSTER_STATUSES.ACCOUNTED ? (
-                          <span className="text-xs font-semibold text-[#15803D]">
-                            Accounted
-                          </span>
-                        ) : (
-                          <span className="text-xs font-medium text-slate-600">
-                            —
-                          </span>
-                        )}
+                          ) : (
+                            <span className="text-xs font-medium text-slate-600">
+                              —
+                            </span>
+                          )}
+                        </div>
                       </td>
                     )}
                   </tr>

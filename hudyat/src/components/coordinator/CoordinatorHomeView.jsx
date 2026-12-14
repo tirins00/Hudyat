@@ -12,7 +12,7 @@ export default function CoordinatorHomeView() {
   return (
     <AppShell
       title="Coordinator Operations"
-      subtitle="Start or advance campus drills, monitor the live headcount board, preview expected attendance, and manage campus routes and rosters."
+      subtitle="Start or advance campus drills, preview expected attendance, review drill reports, and manage campus routes and rosters."
     >
       <div className="space-y-6">
         <CampusStatusHeader
@@ -35,15 +35,7 @@ export default function CoordinatorHomeView() {
               tone="primary"
               icon={<NavIcon name="drills" />}
               title="Manage Drills (Start / Advance / End)"
-              description="Start a campus earthquake drill, transition phases, and track verified arrivals."
-            />
-
-            <ActionCard
-              to="/coordinator/headcount"
-              tone="primary"
-              icon={<NavIcon name="clipboard" />}
-              title="Open Headcount Board"
-              description="Monitor section accountability, missing alerts, and incoming SOS incidents."
+              description="Start a campus earthquake drill, transition phases, manage live SOS alerts, and track verified arrivals."
             />
 
             <ActionCard
@@ -100,7 +92,7 @@ export default function CoordinatorHomeView() {
               to="/coordinator/campus-setup"
               icon={<NavIcon name="building" />}
               title="Campus Setup"
-              description="Inspect buildings, indoor map graph, and safety policies (read-only)."
+              description="Manage buildings, floor plans, indoor map graph, and safety policies."
             />
 
             <ActionCard

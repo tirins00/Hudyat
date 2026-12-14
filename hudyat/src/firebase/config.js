@@ -11,7 +11,7 @@ import {
   persistentMultipleTabManager,
 } from 'firebase/firestore';
 
-const firebaseConfig = {
+export const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'demo-local-api-key',
   authDomain:
     import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'demo-local.firebaseapp.com',

@@ -157,6 +157,125 @@ export function isNotInClassEntry(entry) {
 }
 
 /**
+ * Returns true when `drill` represents a valid, currently active drill
+ * (non-empty ID, not `'active-drill'`, and neither `phase` nor `status` is `'ended'`).
+ */
+export function isDrillActive(drill) {
+  if (!drill || typeof drill !== 'object') return false;
+  const id = String(drill.id ?? '').trim();
+  if (!id || id === 'active-drill') return false;
+  const phase = String(drill.phase ?? '').trim().toLowerCase();
+  const status = String(drill.status ?? '').trim().toLowerCase();
+  return phase !== 'ended' && status !== 'ended';
+}
+
+/**
+ * Returns true if the student's response record confirms Step 1 (Drop, Cover & Hold).
+ */
+export function hasConfirmedStep1Dch(response) {
+  if (!response || typeof response !== 'object') return false;
+  if (
+    response.dchConfirmed === true ||
+    Boolean(response.dchConfirmedAt) ||
+    Boolean(response.dchConfirmedAtMillis)
+  ) {
+    return true;
+  }
+  const phase = String(response.phase ?? '').trim().toLowerCase();
+  const status = String(response.status ?? '').trim().toLowerCase();
+  return phase === 'dch' || status === 'dch_acknowledged';
+}
+
+/**
+ * Bug #2: Returns true when a student confirmed Step 2 (verified check-in during
+ * Evacuate/Ended) without having confirmed Step 1 (Drop, Cover & Hold).
+ */
+export function missedStep1ConfirmedStep2(checkIn, response, drill) {
+  if (!isVerifiedCheckIn(checkIn)) return false;
+  if (!drill) return false;
+  const phase = String(drill.phase ?? '').trim().toLowerCase();
+  if (phase !== 'evacuate' && phase !== 'ended') {
+    return false;
+  }
+  return !hasConfirmedStep1Dch(response);
+}
+
+/**
+ * Bug #4: Detects newly arrived or newly verified Assisted Check-In updates
+ * between two Firestore snapshots so Teacher Headcount Board can show immediate
+ * live feedback.
+ *
+ * @param {{
+ *   previousCheckIns?: Array<Record<string, any>>,
+ *   nextCheckIns?: Array<Record<string, any>>,
+ *   scopedStudentUids?: Set<string> | null,
+ *   usersById?: Map<string, Record<string, any>>,
+ * }} params
+ * @returns {{ tone: 'warning' | 'success', message: string, studentUid: string, method: string } | null}
+ */
+export function detectIncomingCheckInNotification({
+  previousCheckIns = [],
+  nextCheckIns = [],
+  scopedStudentUids = null,
+  usersById = new Map(),
+} = {}) {
+  const prevByUid = new Map();
+  for (const ci of previousCheckIns ?? []) {
+    if (ci?.studentUid) {
+      prevByUid.set(ci.studentUid, ci);
+    }
+  }
+
+  for (const next of nextCheckIns ?? []) {
+    const uid = next?.studentUid;
+    if (!uid) continue;
+    if (scopedStudentUids && !scopedStudentUids.has(uid)) {
+      continue;
+    }
+
+    const prev = prevByUid.get(uid);
+    const studentName =
+      usersById.get(uid)?.displayName || next.displayName || uid;
+
+    if (!prev) {
+      if (isPendingPeerCheckIn(next)) {
+        return {
+          tone: 'warning',
+          studentUid: uid,
+          method: 'peer',
+          message: `New peer assisted check-in for ${studentName} — Pending your approval.`,
+        };
+      }
+      if (next.method === 'teacher') {
+        return {
+          tone: 'success',
+          studentUid: uid,
+          method: 'teacher',
+          message: `${studentName} marked present via Assisted Check-In (Accounted).`,
+        };
+      }
+      if (next.method === 'peer' && isVerifiedCheckIn(next)) {
+        return {
+          tone: 'success',
+          studentUid: uid,
+          method: 'peer',
+          message: `Verified peer assisted check-in for ${studentName} (Accounted).`,
+        };
+      }
+    } else if (isPendingPeerCheckIn(prev) && isVerifiedCheckIn(next)) {
+      return {
+        tone: 'success',
+        studentUid: uid,
+        method: next.method || 'peer',
+        message: `Peer check-in verified for ${studentName} (Accounted).`,
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
  * Returns true if a verified check-in occurred strictly after the drill's assembly deadline.
  */
 export function isLateCheckIn(checkIn, drill) {
@@ -385,6 +504,7 @@ export class HeadcountService {
     this.db = input.db;
     this.onWriteAlert = input.onWriteAlert;
     this.explicitCoordinatorUid = input.coordinatorUid;
+    this.hasResponseTracking = Array.isArray(input.responses);
 
     const checkInMap = new Map();
     for (const checkIn of input.checkIns) {
@@ -394,11 +514,13 @@ export class HeadcountService {
 
     const responseMap = new Map();
     for (const response of input.responses ?? []) {
-      const existing = responseMap.get(response.uid);
+      const uid = response?.uid || response?.id;
+      if (!uid) continue;
+      const existing = responseMap.get(uid);
       const existingMs = toMillis(existing?.updatedAt) ?? -1;
       const incomingMs = toMillis(response.updatedAt) ?? 0;
       if (!existing || incomingMs >= existingMs) {
-        responseMap.set(response.uid, response);
+        responseMap.set(uid, { ...response, uid });
       }
     }
     this.responsesByUser = responseMap;
@@ -498,9 +620,13 @@ export class HeadcountService {
 
       bucket.expected += 1;
       const checkIn = this.checkInsByStudent.get(entry.studentUid);
+      const response = this.responsesByUser.get(entry.studentUid);
       if (isVerifiedCheckIn(checkIn)) {
         bucket.accounted += 1;
-        if (isLateCheckIn(checkIn, this.drill)) {
+        const missedStep1 =
+          this.hasResponseTracking &&
+          missedStep1ConfirmedStep2(checkIn, response, this.drill);
+        if (isLateCheckIn(checkIn, this.drill) || missedStep1) {
           bucket.late += 1;
         }
       } else {
@@ -584,15 +710,20 @@ export class HeadcountService {
       ).trim();
 
       const checkIn = this.checkInsByStudent.get(entry.studentUid);
+      const response = this.responsesByUser.get(entry.studentUid);
       const activeSos = activeSosByUid.get(entry.studentUid) ?? null;
 
       let status;
       let late = false;
+      let missedStep1 = false;
       if (activeSos) {
         status = ROSTER_STATUSES.SOS;
       } else if (isVerifiedCheckIn(checkIn)) {
         status = ROSTER_STATUSES.ACCOUNTED;
-        late = isLateCheckIn(checkIn, this.drill);
+        missedStep1 =
+          this.hasResponseTracking &&
+          missedStep1ConfirmedStep2(checkIn, response, this.drill);
+        late = isLateCheckIn(checkIn, this.drill) || missedStep1;
       } else if (isPendingPeerCheckIn(checkIn)) {
         status = ROSTER_STATUSES.PENDING;
       } else if (deadlinePassed) {
@@ -602,6 +733,7 @@ export class HeadcountService {
       }
 
       rows.push({
+        rowKey: `${info.key}::${entry.studentUid}`,
         studentUid: entry.studentUid,
         displayName,
         studentNo,
@@ -611,6 +743,7 @@ export class HeadcountService {
         sectionId: info.sectionId,
         status,
         late,
+        missedStep1,
         checkInMethod: checkIn?.method ?? null,
         sosMessage: activeSos?.message ?? null,
       });

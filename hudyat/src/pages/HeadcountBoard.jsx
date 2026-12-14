@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Timestamp,
   collection,
+  deleteDoc,
   doc,
   onSnapshot,
   query,
   setDoc,
+  updateDoc,
 } from 'firebase/firestore';
 import AppShell from '../components/AppShell.jsx';
 import HeadcountDemoBanner from '../components/teacher/HeadcountDemoBanner.jsx';
@@ -19,6 +21,7 @@ import Card from '../components/ui/Card.jsx';
 import ErrorBanner from '../components/ui/ErrorBanner.jsx';
 import PageStack from '../components/ui/PageStack.jsx';
 import StatusBadge from '../components/ui/StatusBadge.jsx';
+import StatusBanner from '../components/ui/StatusBanner.jsx';
 import { createInitialDemoData } from '../data/headcountDemoData.js';
 import { usePreferences } from '../context/preferencesStore.js';
 import { getHeadcountFirestore } from '../firebase/headcountClient.js';
@@ -27,13 +30,19 @@ import {
   canViewTotalStudents,
   countRegisteredStudents,
 } from '../services/CampusRepository.js';
+import {
+  NO_ACTIVE_DRILL_ERROR,
+  assertValidActiveDrillId,
+} from '../services/CheckInService.js';
 import { DrillService } from '../services/DrillService.js';
 import {
   HEADCOUNT_SCOPES,
   HeadcountService,
   buildTeacherStandbyRoster,
+  detectIncomingCheckInNotification,
   filterExpectedEntriesByTeacherScope,
   isAssemblyDeadlinePassed,
+  isDrillActive,
   resolveHeadcountDrillSelection,
   subscribeActiveHeadcountDrill,
   toMillis,
@@ -135,20 +144,15 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
 
   const [pastDeadline, setPastDeadline] = useState(true);
   const [demoData, setDemoData] = useState(() => createInitialDemoData(true));
-  const [nowTick, setNowTick] = useState(() => new Date());
+  const [deadlineTick, setDeadlineTick] = useState(() => Date.now());
   const [sosState, setSosState] = useState({ drillId: '', items: [] });
   const [sosActionError, setSosActionError] = useState(null);
   const [markingStudentUid, setMarkingStudentUid] = useState('');
+  const [liveNotice, setLiveNotice] = useState(null);
   const demoSosCounterRef = useRef(0);
+  const prevCheckInsRef = useRef({ drillId: '', initialized: false, items: [] });
 
   const monitorRef = useRef(null);
-
-  useEffect(() => {
-    const id = setInterval(() => {
-      setNowTick(new Date());
-    }, 1000);
-    return () => clearInterval(id);
-  }, []);
 
   // Subscribe to campus roster metadata even in standby (no active drill)
   // so teachers can view their assigned section roster before/after drills.
@@ -250,7 +254,11 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
         (snap) => {
           setLiveResponsesState({
             drillId,
-            items: snap.docs.map((d) => ({ ...d.data(), id: d.id })),
+            items: snap.docs.map((d) => ({
+              ...d.data(),
+              id: d.id,
+              uid: d.data().uid || d.id,
+            })),
           });
         },
         (err) => setFirestoreError(err.message),
@@ -418,6 +426,26 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
     };
   }, [useDemoMode, drillIdInput]);
 
+  const activeDrill = useDemoMode ? demoData.drill : liveDrill;
+  const activeDrillId = useDemoMode ? demoData.drill.id : drillIdInput.trim();
+  const isDrillLive = isDrillActive(activeDrill);
+  const deadlineMs = toMillis(activeDrill?.deadlineAt);
+
+  // Schedule a single timer at the exact assembly deadline transition instead of
+  // re-rendering the entire HeadcountBoard every 1 second (prevents mobile UI thrashing).
+  useEffect(() => {
+    if (deadlineMs === null || deadlineTick >= deadlineMs) {
+      return undefined;
+    }
+    const remainingMs = Math.max(50, deadlineMs - Date.now() + 100);
+    const timerId = setTimeout(() => {
+      setDeadlineTick(Date.now());
+    }, remainingMs);
+    return () => clearTimeout(timerId);
+  }, [deadlineMs, deadlineTick]);
+
+  const nowTick = useMemo(() => new Date(deadlineTick), [deadlineTick]);
+
   const groupCounts = useMemo(
     () => (headcountService ? headcountService.counts(nowTick) : []),
     [headcountService, nowTick],
@@ -443,8 +471,6 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
     [headcountService, nowTick],
   );
 
-  const activeDrill = useDemoMode ? demoData.drill : liveDrill;
-  const activeDrillId = useDemoMode ? demoData.drill.id : drillIdInput.trim();
   const sosAlerts = useMemo(
     () => (sosState.drillId === activeDrillId ? sosState.items : []),
     [sosState, activeDrillId],
@@ -481,8 +507,67 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
     return () => unsub();
   }, [activeDrillId, useDemoMode]);
 
-  const deadlineMs = toMillis(activeDrill?.deadlineAt);
   const isDeadlinePassed = isAssemblyDeadlinePassed(activeDrill, nowTick);
+
+  const activeUsersList = useMemo(
+    () => (useDemoMode ? demoData.users : liveUsers),
+    [useDemoMode, demoData.users, liveUsers],
+  );
+  const activeCheckInsList = useMemo(
+    () => (useDemoMode ? demoData.checkIns : liveCheckIns),
+    [useDemoMode, demoData.checkIns, liveCheckIns],
+  );
+
+  const scopedStudentUids = useMemo(() => {
+    if (!isTeacherRole) return null;
+    const set = new Set();
+    for (const entry of scopedExpectedEntries) {
+      if (entry?.studentUid) set.add(entry.studentUid);
+    }
+    return set;
+  }, [isTeacherRole, scopedExpectedEntries]);
+
+  const usersById = useMemo(() => {
+    const map = new Map();
+    for (const u of activeUsersList) {
+      if (u?.uid) map.set(u.uid, u);
+    }
+    return map;
+  }, [activeUsersList]);
+
+  // Real-time incoming Assisted Check-In feedback banner for Teachers (Bug #4)
+  useEffect(() => {
+    if (!activeDrillId) {
+      prevCheckInsRef.current = { drillId: '', initialized: false, items: [] };
+      return;
+    }
+
+    const prev = prevCheckInsRef.current;
+    if (prev.drillId !== activeDrillId || !prev.initialized) {
+      prevCheckInsRef.current = {
+        drillId: activeDrillId,
+        initialized: true,
+        items: activeCheckInsList,
+      };
+      return;
+    }
+
+    const notification = detectIncomingCheckInNotification({
+      previousCheckIns: prev.items,
+      nextCheckIns: activeCheckInsList,
+      scopedStudentUids,
+      usersById,
+    });
+    prevCheckInsRef.current = {
+      drillId: activeDrillId,
+      initialized: true,
+      items: activeCheckInsList,
+    };
+
+    if (notification) {
+      setLiveNotice(notification);
+    }
+  }, [activeDrillId, activeCheckInsList, scopedStudentUids, usersById]);
 
   const handleToggleDemoDeadline = () => {
     const nextPast = !pastDeadline;
@@ -611,12 +696,17 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
   };
 
   const handleMarkPresent = async (row) => {
-    if (!row?.studentUid || !activeDrillId) return;
+    if (!row?.studentUid) return;
+    if (!isDrillLive || !activeDrillId) {
+      setFirestoreError(NO_ACTIVE_DRILL_ERROR);
+      return;
+    }
     setFirestoreError(null);
     setMarkingStudentUid(row.studentUid);
     const defaultAssemblyNodeId =
       activeNodesList.find((n) => n.type === 'assembly')?.id || 'ASM-QUAD';
     try {
+      const validDrillId = assertValidActiveDrillId(activeDrillId, activeDrill);
       if (useDemoMode) {
         setDemoData((prev) => {
           const filtered = prev.checkIns.filter(
@@ -628,7 +718,7 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
               ...filtered,
               {
                 studentUid: row.studentUid,
-                drillId: prev.drill.id,
+                drillId: validDrillId,
                 method: 'teacher',
                 assemblyNodeId: defaultAssemblyNodeId,
                 checkedInBy: actorUid,
@@ -638,16 +728,20 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
             ],
           };
         });
+        setLiveNotice({
+          tone: 'success',
+          message: `${row.displayName} marked present (Accounted).`,
+        });
         return;
       }
 
       const db = getHeadcountFirestore();
       if (!db) return;
       await setDoc(
-        doc(db, 'drills', activeDrillId, 'checkIns', row.studentUid),
+        doc(db, 'drills', validDrillId, 'checkIns', row.studentUid),
         {
           studentUid: row.studentUid,
-          drillId: activeDrillId,
+          drillId: validDrillId,
           method: 'teacher',
           assemblyNodeId: defaultAssemblyNodeId,
           checkedInBy: actorUid,
@@ -657,6 +751,10 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
         },
         { merge: true },
       );
+      setLiveNotice({
+        tone: 'success',
+        message: `${row.displayName} marked present (Accounted).`,
+      });
     } catch (err) {
       setFirestoreError(
         err instanceof Error ? err.message : 'Failed to mark student present.',
@@ -666,7 +764,100 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
     }
   };
 
-  const activeUsersList = useDemoMode ? demoData.users : liveUsers;
+  const handleVerifyPeerCheckIn = async (row) => {
+    if (!row?.studentUid) return;
+    if (!isDrillLive || !activeDrillId) {
+      setFirestoreError(NO_ACTIVE_DRILL_ERROR);
+      return;
+    }
+    setFirestoreError(null);
+    setMarkingStudentUid(row.studentUid);
+    try {
+      const validDrillId = assertValidActiveDrillId(activeDrillId, activeDrill);
+      if (useDemoMode) {
+        setDemoData((prev) => ({
+          ...prev,
+          checkIns: prev.checkIns.map((c) =>
+            c.studentUid === row.studentUid
+              ? { ...c, verifiedBy: actorUid }
+              : c,
+          ),
+        }));
+        setLiveNotice({
+          tone: 'success',
+          message: `Approved peer check-in for ${row.displayName} (Accounted).`,
+        });
+        return;
+      }
+
+      const db = getHeadcountFirestore();
+      if (!db) return;
+      await updateDoc(
+        doc(db, 'drills', validDrillId, 'checkIns', row.studentUid),
+        {
+          verifiedBy: actorUid,
+          checkedInBy: actorUid,
+        },
+      );
+      setLiveNotice({
+        tone: 'success',
+        message: `Approved peer check-in for ${row.displayName} (Accounted).`,
+      });
+    } catch (err) {
+      setFirestoreError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to approve peer check-in.',
+      );
+    } finally {
+      setMarkingStudentUid('');
+    }
+  };
+
+  const handleRejectPeerCheckIn = async (row) => {
+    if (!row?.studentUid) return;
+    if (!isDrillLive || !activeDrillId) {
+      setFirestoreError(NO_ACTIVE_DRILL_ERROR);
+      return;
+    }
+    setFirestoreError(null);
+    setMarkingStudentUid(row.studentUid);
+    try {
+      const validDrillId = assertValidActiveDrillId(activeDrillId, activeDrill);
+      if (useDemoMode) {
+        setDemoData((prev) => ({
+          ...prev,
+          checkIns: prev.checkIns.filter(
+            (c) => c.studentUid !== row.studentUid,
+          ),
+        }));
+        setLiveNotice({
+          tone: 'warning',
+          message: `Rejected peer check-in for ${row.displayName}; returned to Unaccounted.`,
+        });
+        return;
+      }
+
+      const db = getHeadcountFirestore();
+      if (!db) return;
+      await deleteDoc(
+        doc(db, 'drills', validDrillId, 'checkIns', row.studentUid),
+      );
+      setLiveNotice({
+        tone: 'warning',
+        message: `Rejected peer check-in for ${row.displayName}; returned to Unaccounted.`,
+      });
+    } catch (err) {
+      setFirestoreError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to reject peer check-in.',
+      );
+    } finally {
+      setMarkingStudentUid('');
+    }
+  };
+
   const showTotalStudents =
     !isTeacherRole && canViewTotalStudents(authUser?.role);
   const totalStudentsCount = useMemo(
@@ -811,6 +1002,11 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
               </div>
             </Card>
 
+            <StatusBanner
+              tone="warning"
+              message={NO_ACTIVE_DRILL_ERROR}
+            />
+
             <HeadcountRosterTable
               title="Assigned Section Roster"
               subtitle={
@@ -822,11 +1018,27 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
               groupCounts={teacherStandbySummary.groupCounts}
               selectedGroupKey={effectiveStandbyGroupKey}
               onSelectGroup={setSelectedGroupKey}
+              onMarkPresent={handleMarkPresent}
+              actionsDisabled
               emptyMessage="No active drill — no students are currently enrolled in your assigned sections."
             />
           </>
         ) : (
           <>
+            {!isDrillLive && (
+              <StatusBanner
+                tone="warning"
+                message={NO_ACTIVE_DRILL_ERROR}
+              />
+            )}
+
+            {liveNotice && (
+              <StatusBanner
+                tone={liveNotice.tone}
+                message={liveNotice.message}
+              />
+            )}
+
             <HeadcountSosAlertList
               incomingSosAlerts={incomingSosAlerts}
               resolvedSosCount={resolvedSosCount}
@@ -864,7 +1076,10 @@ export function HeadcountBoard({ drillService = DrillService } = {}) {
                 groupCounts={groupCounts}
                 selectedGroupKey={effectiveSelectedGroupKey}
                 onSelectGroup={setSelectedGroupKey}
-                onMarkPresent={activeDrill ? handleMarkPresent : undefined}
+                onMarkPresent={handleMarkPresent}
+                onVerifyPeer={handleVerifyPeerCheckIn}
+                onRejectPeer={handleRejectPeerCheckIn}
+                actionsDisabled={!isDrillLive}
                 markingStudentUid={markingStudentUid}
                 emptyMessage="No students assigned to your sections for this drill yet."
               />

@@ -14,6 +14,69 @@ const JS_DAY_TO_CODE = Object.freeze([
   'SAT',
 ]);
 
+const DAY_NAME_TO_CODE = Object.freeze({
+  SUN: 'SUN',
+  SUNDAY: 'SUN',
+  MON: 'MON',
+  MONDAY: 'MON',
+  TUE: 'TUE',
+  TUES: 'TUE',
+  TUESDAY: 'TUE',
+  WED: 'WED',
+  WEDS: 'WED',
+  WEDNESDAY: 'WED',
+  THU: 'THU',
+  THUR: 'THU',
+  THURS: 'THU',
+  THURSDAY: 'THU',
+  FRI: 'FRI',
+  FRIDAY: 'FRI',
+  SAT: 'SAT',
+  SATURDAY: 'SAT',
+});
+
+/**
+ * Normalizes a day-of-week representation across short names (`Mon`–`Sun`),
+ * full names (`Monday`–`Sunday`), and numeric day indices (`0`–`6` matching
+ * `Date.prototype.getDay()`, plus ISO `7` for Sunday) into canonical 3-letter
+ * uppercase codes (`'SUN' | 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT'`),
+ * or `null` if invalid.
+ *
+ * @param {string | number | null | undefined} value
+ * @returns {'SUN' | 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | null}
+ */
+export function normalizeDayOfWeek(value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  if (typeof value === 'number') {
+    if (!Number.isInteger(value)) {
+      return null;
+    }
+    if (value === 7) {
+      return 'SUN';
+    }
+    return JS_DAY_TO_CODE[value] ?? null;
+  }
+
+  const trimmed = String(value).trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  if (/^\d+$/.test(trimmed)) {
+    const idx = Number(trimmed);
+    if (idx === 7) {
+      return 'SUN';
+    }
+    return JS_DAY_TO_CODE[idx] ?? null;
+  }
+
+  const key = trimmed.toUpperCase();
+  return DAY_NAME_TO_CODE[key] ?? null;
+}
+
 /**
  * @typedef {Object} ResolvedExpectedEntry
  * @property {string} studentUid
@@ -75,9 +138,7 @@ function normalizeDateTime(dateTime) {
   }
 
   if (dateTime && typeof dateTime === 'object') {
-    const day = String(dateTime.day ?? dateTime.dayOfWeek ?? '')
-      .trim()
-      .toUpperCase();
+    const day = normalizeDayOfWeek(dateTime.day ?? dateTime.dayOfWeek) || '';
     const minutes = parseTimeToMinutes(dateTime.time);
     return { day, minutes };
   }
@@ -132,10 +193,8 @@ export function resolveExpectedList({
         continue;
       }
 
-      const slotDay = String(slot.dayOfWeek ?? slot.day ?? '')
-        .trim()
-        .toUpperCase();
-      if (slotDay !== day) {
+      const slotDay = normalizeDayOfWeek(slot.dayOfWeek ?? slot.day);
+      if (!slotDay || slotDay !== day) {
         continue;
       }
 
@@ -527,24 +586,27 @@ export function getDayOfWeek(t) {
  */
 export function slotCovers(slot, t) {
   const day = getDayOfWeek(t);
-  if (!day || slot.dayOfWeek !== day) {
+  const slotDay = normalizeDayOfWeek(slot?.dayOfWeek ?? slot?.day);
+  if (!day || !slotDay || slotDay !== day) {
     return false;
   }
   const currentSec =
     t.getHours() * 3600 + t.getMinutes() * 60 + t.getSeconds();
-  const startSec = parseTimeToSeconds(slot.startTime);
-  const endSec = parseTimeToSeconds(slot.endTime);
+  const startSec = parseTimeToSeconds(slot.startTime ?? slot.start);
+  const endSec = parseTimeToSeconds(slot.endTime ?? slot.end);
   return startSec <= currentSec && currentSec < endSec;
 }
 
 function compareSlotsByStart(a, b) {
   const startDiff =
-    parseTimeToSeconds(a.startTime) - parseTimeToSeconds(b.startTime);
+    parseTimeToSeconds(a.startTime ?? a.start) -
+    parseTimeToSeconds(b.startTime ?? b.start);
   if (startDiff !== 0) return startDiff;
   const endDiff =
-    parseTimeToSeconds(a.endTime) - parseTimeToSeconds(b.endTime);
+    parseTimeToSeconds(a.endTime ?? a.end) -
+    parseTimeToSeconds(b.endTime ?? b.end);
   if (endDiff !== 0) return endDiff;
-  return a.id.localeCompare(b.id);
+  return String(a.id ?? '').localeCompare(String(b.id ?? ''));
 }
 
 /**
@@ -621,7 +683,8 @@ export function expectedList(
       });
     } else {
       const section = sectionsById.get(chosenSlot.sectionId);
-      const sectionCode = section?.code ?? chosenSlot.sectionId;
+      const sectionCode = section?.code ?? section?.name ?? chosenSlot.sectionId;
+      const roomNodeId = chosenSlot.roomNodeId ?? chosenSlot.roomId ?? '';
       entries.push({
         id: user.uid,
         drillId,
@@ -630,11 +693,11 @@ export function expectedList(
         group: sectionCode,
         sectionId: chosenSlot.sectionId,
         sectionCode,
-        teacherUid: section?.teacherUid ?? '',
-        roomNodeId: chosenSlot.roomNodeId,
-        expectedRoomId: chosenSlot.roomNodeId,
-        buildingId: chosenSlot.buildingId,
-        floor: chosenSlot.floor,
+        teacherUid: section?.teacherUid || chosenSlot.teacherUid || '',
+        roomNodeId,
+        expectedRoomId: roomNodeId || null,
+        buildingId: chosenSlot.buildingId ?? '',
+        floor: chosenSlot.floor ?? 0,
       });
     }
   }

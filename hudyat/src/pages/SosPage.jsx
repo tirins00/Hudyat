@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import AppShell from '../components/AppShell.jsx';
 import SosSheet from '../components/SosSheet.jsx';
+import ActiveSosLockBanner from '../components/student/ActiveSosLockBanner.jsx';
 import SosHeaderActions from '../components/student/SosHeaderActions.jsx';
 import SosLiveContextCard from '../components/student/SosLiveContextCard.jsx';
 import StatusBoard from '../components/ui/StatusBoard.jsx';
@@ -14,6 +15,7 @@ import { subscribeActiveHeadcountDrill } from '../services/HeadcountService.js';
 import {
   buildSosZoneOptions,
   resolveSosDrillSelection,
+  subscribeStudentActiveSos,
 } from '../services/SosService.js';
 
 const DEMO_DRILL_ID = 'demo-drill-2026-12-03';
@@ -47,6 +49,10 @@ export function SosPage({ drillService = DrillService } = {}) {
   const [mapNodesState, setMapNodesState] = useState({
     campusId: '',
     items: [],
+  });
+  const [sosWatchState, setSosWatchState] = useState({
+    key: '',
+    activeSos: null,
   });
 
   useEffect(() => {
@@ -128,6 +134,28 @@ export function SosPage({ drillService = DrillService } = {}) {
     authUser?.email ||
     (studentUid === DEMO_STUDENT_UID ? 'Ben Lim' : undefined);
 
+  const sosWatchKey =
+    effectiveDrillId && studentUid
+      ? `${useDemoMode ? 'demo' : 'live'}:${effectiveDrillId}:${studentUid}`
+      : '';
+
+  useEffect(() => {
+    if (!effectiveDrillId || !studentUid) {
+      return undefined;
+    }
+    return subscribeStudentActiveSos(
+      effectiveDrillId,
+      studentUid,
+      ({ activeSos }) => {
+        setSosWatchState({ key: sosWatchKey, activeSos });
+      },
+      { useDemoMode },
+    );
+  }, [effectiveDrillId, studentUid, useDemoMode, sosWatchKey]);
+
+  const activeSos =
+    sosWatchState.key === sosWatchKey ? sosWatchState.activeSos : null;
+
   const activeDrillSummary = autoActiveDrill
     ? `Linked to active drill: ${autoActiveDrill.title || autoActiveDrill.id} • Phase: ${String(autoActiveDrill.phase || '').toUpperCase()}`
     : queryDrillId.trim()
@@ -148,6 +176,8 @@ export function SosPage({ drillService = DrillService } = {}) {
       }
     >
       <PageStack gap="lg">
+        <ActiveSosLockBanner activeSos={activeSos} />
+
         {showDemoControls && useDemoMode && (
           <SosLiveContextCard
             drillIdValue={manualDrillId || DEMO_DRILL_ID}

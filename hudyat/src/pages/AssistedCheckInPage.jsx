@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { collection, onSnapshot, query } from 'firebase/firestore';
+import { collection, doc, onSnapshot, query } from 'firebase/firestore';
 import AppShell from '../components/AppShell.jsx';
 import AssistedHeaderActions from '../components/teacher/AssistedHeaderActions.jsx';
 import AssistedLiveContextCard from '../components/teacher/AssistedLiveContextCard.jsx';
@@ -20,12 +20,19 @@ import { getHeadcountFirestore } from '../firebase/headcountClient.js';
 import { useHudyatSession } from '../routes/useHudyatSession.js';
 import {
   CheckInService,
+  NO_ACTIVE_DRILL_ERROR,
   createFirestoreCheckInStore,
   createMemoryCheckInStore,
 } from '../services/CheckInService.js';
+import { DrillService } from '../services/DrillService.js';
+import {
+  isDrillActive,
+  resolveHeadcountDrillSelection,
+  subscribeActiveHeadcountDrill,
+} from '../services/HeadcountService.js';
 import { QrCodeParser } from '../services/QrCodeParser.js';
 
-export function AssistedCheckInPage() {
+export function AssistedCheckInPage({ drillService = DrillService } = {}) {
   const {
     authUser,
     activeDrillId: campusActiveDrillId,
@@ -42,7 +49,43 @@ export function AssistedCheckInPage() {
 
   const campusId =
     manualCampusId.trim() || authUser?.campusId || DEMO_ASSISTED_CAMPUS_ID;
-  const drillId = manualDrillId.trim() || campusActiveDrillId || 'active-drill';
+
+  const [autoActiveState, setAutoActiveState] = useState({
+    campusId: '',
+    drill: null,
+  });
+
+  useEffect(() => {
+    if (useDemoMode) return undefined;
+    return subscribeActiveHeadcountDrill({
+      campusId,
+      drillService,
+      onActiveDrill: (drill) => {
+        setAutoActiveState({ campusId, drill });
+      },
+    });
+  }, [useDemoMode, campusId, drillService]);
+
+  const autoActiveDrill =
+    !useDemoMode && autoActiveState.campusId === campusId
+      ? autoActiveState.drill
+      : null;
+
+  const { effectiveDrillId: resolvedLiveDrillId } = useMemo(
+    () =>
+      resolveHeadcountDrillSelection({
+        manualDrillId: showDemoControls ? manualDrillId : '',
+        activeDrill: autoActiveDrill,
+        campusActiveDrillId,
+      }),
+    [showDemoControls, manualDrillId, autoActiveDrill, campusActiveDrillId],
+  );
+
+  const liveDrillId =
+    resolvedLiveDrillId && resolvedLiveDrillId !== 'active-drill'
+      ? resolvedLiveDrillId
+      : '';
+
   const teacherUid =
     manualTeacherUid.trim() || authUser?.uid || DEMO_ASSISTED_TEACHER_UID;
   const peerActorUid = authUser?.uid || DEMO_ASSISTED_PEER_UID;
@@ -61,7 +104,15 @@ export function AssistedCheckInPage() {
 
   const [liveUsers, setLiveUsers] = useState([]);
   const [liveNodes, setLiveNodes] = useState([]);
-  const [liveCheckIns, setLiveCheckIns] = useState([]);
+  const [liveDrillDocState, setLiveDrillDocState] = useState({
+    drillId: '',
+    loaded: false,
+    drill: null,
+  });
+  const [liveCheckInsState, setLiveCheckInsState] = useState({
+    drillId: '',
+    items: [],
+  });
 
   const initialDemo = useMemo(() => createDemoRoster(), []);
   const [demoCheckIns, setDemoCheckIns] = useState(initialDemo.initialCheckIns);
@@ -74,13 +125,11 @@ export function AssistedCheckInPage() {
   );
 
   useEffect(() => {
-    if (useDemoMode) return;
+    if (useDemoMode) return undefined;
     const db = getHeadcountFirestore();
-    if (!db) return;
+    if (!db) return undefined;
 
-    const unsubs = [];
-
-    unsubs.push(
+    const unsubs = [
       onSnapshot(
         query(collection(db, 'users')),
         (snap) => {
@@ -88,44 +137,96 @@ export function AssistedCheckInPage() {
         },
         (err) => setActionError(err.message),
       ),
-    );
-
-    unsubs.push(
       onSnapshot(
         query(collection(db, 'campuses', campusId, 'mapNodes')),
         (snap) => {
           setLiveNodes(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
         },
       ),
-    );
+    ];
 
-    unsubs.push(
-      onSnapshot(
-        query(collection(db, 'drills', drillId, 'checkIns')),
-        (snap) => {
-          setLiveCheckIns(
-            snap.docs.map((d) => ({ ...d.data(), studentUid: d.id })),
-          );
-        },
-        (err) => setActionError(err.message),
-      ),
-    );
+    if (liveDrillId) {
+      unsubs.push(
+        onSnapshot(
+          doc(db, 'drills', liveDrillId),
+          (snap) => {
+            setLiveDrillDocState({
+              drillId: liveDrillId,
+              loaded: true,
+              drill: snap.exists() ? { ...snap.data(), id: snap.id } : null,
+            });
+          },
+          (err) => setActionError(err.message),
+        ),
+      );
+
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'drills', liveDrillId, 'checkIns')),
+          (snap) => {
+            setLiveCheckInsState({
+              drillId: liveDrillId,
+              items: snap.docs.map((d) => ({ ...d.data(), studentUid: d.id })),
+            });
+          },
+          (err) => setActionError(err.message),
+        ),
+      );
+    }
 
     return () => {
       for (const unsub of unsubs) {
         unsub();
       }
     };
-  }, [useDemoMode, campusId, drillId]);
+  }, [useDemoMode, campusId, liveDrillId]);
 
   const activeCampusId = useDemoMode ? DEMO_ASSISTED_CAMPUS_ID : campusId;
-  const activeDrillId = useDemoMode ? DEMO_ASSISTED_DRILL_ID : drillId;
+  const activeDrillId = useDemoMode ? DEMO_ASSISTED_DRILL_ID : liveDrillId;
   const activeUsers = useDemoMode ? initialDemo.users : liveUsers;
   const activeNodes = useDemoMode ? initialDemo.mapNodes : liveNodes;
+  const liveCheckIns = useMemo(
+    () =>
+      liveDrillId && liveCheckInsState.drillId === liveDrillId
+        ? liveCheckInsState.items
+        : [],
+    [liveDrillId, liveCheckInsState],
+  );
   const activeCheckIns = useDemoMode ? demoCheckIns : liveCheckIns;
 
+  const liveDrillDoc =
+    !useDemoMode &&
+    liveDrillId &&
+    liveDrillDocState.loaded &&
+    liveDrillDocState.drillId === liveDrillId
+      ? liveDrillDocState.drill
+      : null;
+
+  const activeDrillMeta = useMemo(() => {
+    if (useDemoMode) {
+      return { id: DEMO_ASSISTED_DRILL_ID, phase: 'evacuate' };
+    }
+    if (!liveDrillId) return null;
+    if (liveDrillDocState.loaded && liveDrillDocState.drillId === liveDrillId) {
+      return liveDrillDoc;
+    }
+    if (autoActiveDrill?.id === liveDrillId) {
+      return autoActiveDrill;
+    }
+    return { id: liveDrillId };
+  }, [
+    useDemoMode,
+    liveDrillId,
+    liveDrillDocState.loaded,
+    liveDrillDocState.drillId,
+    liveDrillDoc,
+    autoActiveDrill,
+  ]);
+
+  const hasActiveDrill = useDemoMode || isDrillActive(activeDrillMeta);
+
   const defaultAssemblyNodeId = useMemo(
-    () => activeNodes.find((n) => n.type === 'assembly')?.id ?? 'assembly-b',
+    () => activeNodes.find((n) => n.type === 'assembly')?.id ?? 'ASM-QUAD',
     [activeNodes],
   );
 
@@ -141,11 +242,12 @@ export function AssistedCheckInPage() {
     (actorUid) => {
       const db = useDemoMode ? null : getHeadcountFirestore();
       const store =
-        !useDemoMode && db
+        !useDemoMode && db && activeDrillId
           ? createFirestoreCheckInStore(db, activeDrillId)
           : demoStore;
       return new CheckInService({
         drillId: activeDrillId,
+        drill: activeDrillMeta,
         actorUid,
         defaultAssemblyNodeId,
         qrCodeParser: new QrCodeParser(activeCampusId, activeNodes),
@@ -160,6 +262,7 @@ export function AssistedCheckInPage() {
     [
       useDemoMode,
       activeDrillId,
+      activeDrillMeta,
       activeCampusId,
       activeNodes,
       defaultAssemblyNodeId,
@@ -198,6 +301,10 @@ export function AssistedCheckInPage() {
   const handleMarkPresent = async (student) => {
     setActionError(null);
     setActionNotice(null);
+    if (!hasActiveDrill) {
+      setActionError(NO_ACTIVE_DRILL_ERROR);
+      return;
+    }
     try {
       await teacherService.markPresent(student.uid);
       setActionNotice(`${student.displayName} marked present (Teacher).`);
@@ -211,6 +318,10 @@ export function AssistedCheckInPage() {
   const handleConfirmPeer = async (student) => {
     setActionError(null);
     setActionNotice(null);
+    if (!hasActiveDrill) {
+      setActionError(NO_ACTIVE_DRILL_ERROR);
+      return;
+    }
     try {
       await teacherService.verify(student.uid);
       setActionNotice(`Verified peer check-in for ${student.displayName}.`);
@@ -224,6 +335,10 @@ export function AssistedCheckInPage() {
   const handleRejectPeer = async (student) => {
     setActionError(null);
     setActionNotice(null);
+    if (!hasActiveDrill) {
+      setActionError(NO_ACTIVE_DRILL_ERROR);
+      return;
+    }
     try {
       await teacherService.rejectPeerCheckIn(student.uid);
       setActionNotice(
@@ -239,6 +354,10 @@ export function AssistedCheckInPage() {
   const handleSubmitPeerCheckIn = async (student) => {
     setActionError(null);
     setActionNotice(null);
+    if (!hasActiveDrill) {
+      setActionError(NO_ACTIVE_DRILL_ERROR);
+      return;
+    }
     try {
       await peerService.peerCheckIn(student.uid);
       setActionNotice(
@@ -274,13 +393,17 @@ export function AssistedCheckInPage() {
               manualCampusId || authUser?.campusId || DEMO_ASSISTED_CAMPUS_ID
             }
             onCampusIdChange={setManualCampusId}
-            drillIdValue={manualDrillId || campusActiveDrillId || ''}
+            drillIdValue={manualDrillId || liveDrillId || ''}
             onDrillIdChange={setManualDrillId}
             actorUidValue={
               manualTeacherUid || authUser?.uid || DEMO_ASSISTED_TEACHER_UID
             }
             onActorUidChange={setManualTeacherUid}
           />
+        )}
+
+        {!hasActiveDrill && (
+          <StatusBanner tone="warning" message={NO_ACTIVE_DRILL_ERROR} />
         )}
 
         <AssistedSearchCard value={searchQuery} onChange={handleSearchChange} />
@@ -296,6 +419,7 @@ export function AssistedCheckInPage() {
           onPageChange={setSearchPage}
           checkInByStudent={checkInByStudent}
           canVerifyOrMarkPresent={canVerifyOrMarkPresent}
+          actionsDisabled={!hasActiveDrill}
           onMarkPresent={handleMarkPresent}
           onSubmitPeerCheckIn={handleSubmitPeerCheckIn}
           onConfirmPeer={handleConfirmPeer}

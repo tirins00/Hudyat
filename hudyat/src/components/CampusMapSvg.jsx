@@ -174,6 +174,7 @@ function CampusMapSvg({
   blockedNodeIds = [],
   blockedEdgeIds = [],
   enableZoomPan = false,
+  fullScreen = false,
   draggableNodes = false,
   connectSourceNodeId = '',
   onNodeClick,
@@ -821,8 +822,12 @@ function CampusMapSvg({
         : '';
 
   return (
-    <div className="space-y-3">
-      <div className="relative overflow-hidden rounded-xl border border-slate-300 bg-slate-50">
+    <div className={fullScreen ? 'flex-1 min-h-0 flex flex-col gap-2' : 'space-y-3'}>
+      <div
+        className={`relative overflow-hidden rounded-xl border border-slate-300 bg-slate-50 ${
+          fullScreen ? 'flex-1 min-h-0' : ''
+        }`}
+      >
         {enableZoomPan && (
           <MapZoomControls
             canZoomIn={viewport.zoom < MAX_ZOOM}
@@ -844,9 +849,9 @@ function CampusMapSvg({
               ? { touchAction: 'none' }
               : undefined
           }
-          className={`w-full h-auto max-h-[540px] block select-none ${
-            enableZoomPan || draggableNodes ? 'touch-none' : ''
-          } ${svgCursorClass}`}
+          className={`w-full block select-none ${
+            fullScreen ? 'h-full' : 'h-auto max-h-[540px]'
+          } ${enableZoomPan || draggableNodes ? 'touch-none' : ''} ${svgCursorClass}`}
           onPointerDown={handleSvgPointerDown}
           onPointerMove={handleSvgPointerMove}
           onPointerUp={handleSvgPointerUp}

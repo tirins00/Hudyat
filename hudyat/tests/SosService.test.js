@@ -12,6 +12,8 @@ vi.mock('../src/routes/useHudyatSession.js', () => ({
   useHudyatSession: () => mockUseHudyatSession(),
 }));
 
+import AppShell from '../src/components/AppShell.jsx';
+import { StudentLiveStateContext } from '../src/components/layout/ActiveDrillContext.js';
 import SosSheet from '../src/components/SosSheet.jsx';
 import ActiveSosLockBanner from '../src/components/student/ActiveSosLockBanner.jsx';
 import CheckInCameraCard from '../src/components/student/CheckInCameraCard.jsx';
@@ -569,6 +571,56 @@ describe('SosService', () => {
       createElement(ActiveSosLockBanner, { activeSos: states.at(-1).activeSos }),
     );
     expect(ackBannerHtml).toContain('SOS: Acknowledged');
+    expect(ackBannerHtml).toContain(
+      'Help is on the way — Your SOS has been acknowledged by a coordinator/marshal.',
+    );
+
+    // Persistent top-of-shell banner in AppShell immediately shows SOS acknowledgement on any student tab
+    const studentUser = {
+      uid: 'stu-locked-1',
+      displayName: 'Maria Santos',
+      email: 'maria@cit.edu',
+      role: ROLES.STUDENT,
+      campusId: 'cit-u',
+    };
+    const shellAckHtml = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ['/student/route'] },
+        createElement(
+          PreferencesContext.Provider,
+          {
+            value: {
+              sidebarCollapsed: false,
+              showDemoControls: false,
+              toggleSidebarCollapsed: () => {},
+              setSidebarCollapsed: () => {},
+              setShowDemoControls: () => {},
+            },
+          },
+          createElement(
+            AuthContext.Provider,
+            { value: { user: studentUser, loading: false, logout: async () => {} } },
+            createElement(
+              StudentLiveStateContext.Provider,
+              {
+                value: {
+                  activeDrill: { id: 'drill-1796749394074', phase: DRILL_PHASES.EVACUATE },
+                  justEndedDrill: null,
+                  activeSos: states.at(-1).activeSos,
+                  dismissJustEnded: () => {},
+                },
+              },
+              createElement(AppShell, { title: 'Evacuation Route' }, 'Map Content'),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(shellAckHtml).toContain(
+      'Help is on the way — Your SOS has been acknowledged by a coordinator/marshal.',
+    );
+    expect(shellAckHtml).toContain('View SOS Status');
 
     // Coordinator resolves SOS -> lock lifts automatically without page reload
     await resolveSos('drill-1796749394074', 'sos-student-1', 'coord-1', {

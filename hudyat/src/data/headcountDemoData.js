@@ -254,6 +254,19 @@ export function createInitialDemoData(pastDeadline) {
   }
 
   const responses = [
+    ...checkIns
+      .filter((ci) => ci.method !== 'peer' && ci.studentUid !== 'g2-s18')
+      .map((ci) => ({
+        id: ci.studentUid,
+        drillId: drill.id,
+        uid: ci.studentUid,
+        phase: 'evacuate',
+        status: 'arrived',
+        dchConfirmed: true,
+        dchConfirmedAt: startedAt,
+        currentNodeId: ci.assemblyNodeId,
+        updatedAt: ci.checkedInAt,
+      })),
     {
       id: 'resp-ben',
       drillId: drill.id,
