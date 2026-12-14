@@ -1,5 +1,6 @@
 /**
  * Section tab selector for CampusSetupPage (Overview, Buildings & Floor Plans, Map Graph).
+ * Renders high-contrast segmented pill buttons inside a subtle bordered container.
  */
 export default function CampusSetupTabs({
   tabs,
@@ -11,14 +12,20 @@ export default function CampusSetupTabs({
   edgesCount,
 }) {
   const items = [
-    { id: tabs.OVERVIEW, label: '1. Campus, Policy & Audit' },
+    {
+      id: tabs.OVERVIEW,
+      step: '1',
+      label: 'Campus, Policy & Audit',
+    },
     {
       id: tabs.BUILDINGS,
-      label: `2. Buildings (${buildingsCount}) & Floor Plans (${floorPlansCount})`,
+      step: '2',
+      label: `Buildings (${buildingsCount}) & Floor Plans (${floorPlansCount})`,
     },
     {
       id: tabs.GRAPH,
-      label: `3. Map Graph (${nodesCount} Nodes / ${edgesCount} Edges)`,
+      step: '3',
+      label: `Map Graph (${nodesCount} Nodes / ${edgesCount} Edges)`,
     },
   ];
 
@@ -26,24 +33,36 @@ export default function CampusSetupTabs({
     <div
       role="tablist"
       aria-label="Campus setup sections"
-      className="flex w-full gap-6 overflow-x-auto border-b border-slate-200"
+      className="flex w-full flex-wrap sm:flex-nowrap items-stretch gap-2.5 overflow-x-auto rounded-xl border border-slate-200 bg-slate-100 p-2"
     >
-      {items.map((tab) => (
-        <button
-          key={tab.id}
-          type="button"
-          role="tab"
-          aria-selected={activeTab === tab.id}
-          onClick={() => onSelectTab(tab.id)}
-          className={`relative -mb-px inline-flex min-h-12 shrink-0 items-center whitespace-nowrap border-b-2 px-1 text-[15px] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal ${
-            activeTab === tab.id
-              ? 'border-signal font-semibold text-navy'
-              : 'border-transparent font-medium text-slate-600 hover:text-navy hover:border-slate-300'
-          }`}
-        >
-          {tab.label}
-        </button>
-      ))}
+      {items.map((tab) => {
+        const isActive = activeTab === tab.id;
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={isActive}
+            onClick={() => onSelectTab(tab.id)}
+            className={`inline-flex min-h-12 flex-1 shrink-0 items-center justify-center gap-2.5 whitespace-nowrap rounded-lg border px-4 py-2.5 text-sm sm:text-[15px] transition-colors cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-2 ${
+              isActive
+                ? 'border-navy bg-navy font-semibold text-white shadow-sm'
+                : 'border-slate-300 bg-white font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 hover:border-slate-400'
+            }`}
+          >
+            <span
+              className={`inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-md px-1.5 text-xs font-bold tabular-nums hudyat-tabular ${
+                isActive
+                  ? 'bg-white/20 text-white'
+                  : 'bg-slate-200 text-slate-900'
+              }`}
+            >
+              {tab.step}.
+            </span>
+            <span>{tab.label}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

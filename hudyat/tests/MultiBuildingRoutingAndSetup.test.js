@@ -7,6 +7,7 @@ import CampusBuildingsTab from '../src/components/admin/CampusBuildingsTab.jsx';
 import CampusGraphEditors from '../src/components/admin/CampusGraphEditors.jsx';
 import CampusGraphPreviewCard from '../src/components/admin/CampusGraphPreviewCard.jsx';
 import CampusOverviewTab from '../src/components/admin/CampusOverviewTab.jsx';
+import CampusSetupTabs from '../src/components/admin/CampusSetupTabs.jsx';
 import RouteControlsCard from '../src/components/student/RouteControlsCard.jsx';
 import RouteMapCard from '../src/components/student/RouteMapCard.jsx';
 import RouteStepsCard from '../src/components/student/RouteStepsCard.jsx';
@@ -354,6 +355,28 @@ describe('Multi-building Evacuation Route & Campus Setup refactor', () => {
       expect(html).toContain('Campus Setup &amp; Map Graph');
       expect(html).not.toContain('Assembly QR Sheets');
       expect(html).not.toContain('Open Full Route Screen');
+
+      const tabsHtml = renderToStaticMarkup(
+        createElement(CampusSetupTabs, {
+          tabs: { OVERVIEW: 'overview', BUILDINGS: 'buildings', GRAPH: 'graph' },
+          activeTab: 'overview',
+          onSelectTab: () => {},
+          buildingsCount: 3,
+          floorPlansCount: 5,
+          nodesCount: 12,
+          edgesCount: 18,
+        }),
+      );
+      expect(tabsHtml).toContain('role="tablist"');
+      expect(tabsHtml).toContain('bg-navy font-semibold text-white shadow-sm');
+      expect(tabsHtml).toContain('border-slate-300 bg-white font-semibold text-slate-700');
+      expect(tabsHtml).toContain('focus-visible:ring-2');
+      expect(tabsHtml).toContain('1.');
+      expect(tabsHtml).toContain('Campus, Policy &amp; Audit');
+      expect(tabsHtml).toContain('2.');
+      expect(tabsHtml).toContain('Buildings (3) &amp; Floor Plans (5)');
+      expect(tabsHtml).toContain('3.');
+      expect(tabsHtml).toContain('Map Graph (12 Nodes / 18 Edges)');
     });
 
     it('hides Seed CIT-U Sample Campus by default when Demo Mode Controls are off and reveals it when enabled while keeping Campus Graph Readiness metrics intact', () => {
