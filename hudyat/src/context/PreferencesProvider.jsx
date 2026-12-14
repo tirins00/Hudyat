@@ -1,5 +1,6 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  PREFERENCES_STORAGE_KEYS,
   PreferencesContext,
   readShowDemoControls,
   readSidebarCollapsed,
@@ -40,6 +41,22 @@ export function PreferencesProvider({ children }) {
       writeShowDemoControls(resolved);
       return resolved;
     });
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+      return undefined;
+    }
+    const handleStorage = (event) => {
+      if (!event || event.key === PREFERENCES_STORAGE_KEYS.SHOW_DEMO_CONTROLS || event.key === null) {
+        setShowDemoControlsState(readShowDemoControls());
+      }
+      if (!event || event.key === PREFERENCES_STORAGE_KEYS.SIDEBAR_COLLAPSED || event.key === null) {
+        setSidebarCollapsedState(readSidebarCollapsed());
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
   }, []);
 
   const value = useMemo(

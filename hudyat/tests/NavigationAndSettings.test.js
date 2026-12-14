@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/firebase/config.js', () => ({ auth: {}, db: {} }));
 
+import CampusOverviewTab from '../src/components/admin/CampusOverviewTab.jsx';
 import RosterCsvPanel from '../src/components/coordinator/RosterCsvPanel.jsx';
 import ReportIncidentsGrid from '../src/components/coordinator/ReportIncidentsGrid.jsx';
 import ScheduleCsvPanel from '../src/components/coordinator/ScheduleCsvPanel.jsx';
@@ -317,6 +318,52 @@ describe('Settings page, Demo Mode controls gating, and Admin CSV templates', ()
         }),
       ),
     ).toBe('');
+
+    const campusOverviewBaseProps = {
+      campusId: 'cit-u',
+      isAdmin: true,
+      busyAction: '',
+      graphAudit: {
+        routeAudit: {
+          reachableRooms: 4,
+          totalRooms: 4,
+          unreachableRoomIds: [],
+          excludedLiftEdgeCount: 1,
+        },
+        seedValidation: { valid: true, errors: [] },
+      },
+      campusForm: { name: 'CIT-U', code: 'CIT-U', address: 'Cebu City' },
+      onCampusFormChange: () => {},
+      policyForm: {
+        dchDurationSec: '60',
+        maxFlashHz: '2',
+        allowPeerCheckIn: true,
+        requireQrCheckIn: false,
+        defaultAssemblyNodeId: '',
+      },
+      onPolicyFormChange: () => {},
+      assemblyNodes: [],
+      onSeedCitU: () => {},
+      onSaveCampus: () => {},
+      onSavePolicy: () => {},
+    };
+
+    const hiddenSeedOverview = renderToStaticMarkup(
+      createElement(CampusOverviewTab, {
+        ...campusOverviewBaseProps,
+        showDemoControls: false,
+      }),
+    );
+    expect(hiddenSeedOverview).not.toContain('Seed CIT-U Sample Campus');
+    expect(hiddenSeedOverview).toContain('Room Reachability');
+
+    const visibleSeedOverview = renderToStaticMarkup(
+      createElement(CampusOverviewTab, {
+        ...campusOverviewBaseProps,
+        showDemoControls: true,
+      }),
+    );
+    expect(visibleSeedOverview).toContain('Seed CIT-U Sample Campus');
   });
 
   it('renders Admin-only Templates & Utilities and Campus Admin links inside SettingsPage, and omits Download Sample CSV from Roster Import panels', () => {

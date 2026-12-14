@@ -10,6 +10,7 @@ import ErrorBanner from '../components/ui/ErrorBanner.jsx';
 import LoadingCard from '../components/ui/LoadingCard.jsx';
 import PageStack from '../components/ui/PageStack.jsx';
 import StatusBanner from '../components/ui/StatusBanner.jsx';
+import { usePreferences } from '../context/preferencesStore.js';
 import { useAuth } from '../routes/authContext.js';
 import {
   deleteBuilding,
@@ -85,6 +86,7 @@ const EMPTY_EDGE = {
 
 function CampusSetupPage() {
   const { user } = useAuth();
+  const { showDemoControls } = usePreferences();
   const campusId = user?.campusId || 'cit-u';
   const isAdmin =
     user?.role === ROLES.ADMIN || user?.role === ROLES.COORDINATOR;
@@ -334,6 +336,7 @@ function CampusSetupPage() {
   }
 
   function handleSeedCitU() {
+    if (!showDemoControls) return;
     runAdminMutation('seed', async () => {
       const summary = await seedCitUCampusToFirestore();
       return `Seeded campus "${summary.campusId}": ${summary.nodesSeeded} map nodes and ${summary.edgesSeeded} map edges saved.`;
@@ -813,6 +816,7 @@ function CampusSetupPage() {
           <CampusOverviewTab
             campusId={campusId}
             isAdmin={isAdmin}
+            showDemoControls={showDemoControls}
             busyAction={busyAction}
             graphAudit={graphAudit}
             campusForm={campusForm}

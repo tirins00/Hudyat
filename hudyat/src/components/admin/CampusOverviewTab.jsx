@@ -10,6 +10,7 @@ import StatCard from '../ui/StatCard.jsx';
 export default function CampusOverviewTab({
   campusId,
   isAdmin,
+  showDemoControls = false,
   busyAction,
   graphAudit,
   campusForm,
@@ -34,7 +35,7 @@ export default function CampusOverviewTab({
               room-to-assembly Dijkstra reachability, and elevator exclusion.
             </p>
           </div>
-          {isAdmin && (
+          {isAdmin && showDemoControls && (
             <Button
               variant="primary"
               onClick={onSeedCitU}
@@ -50,9 +51,11 @@ export default function CampusOverviewTab({
         {!graphAudit ? (
           <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-semibold text-amber-950">
             No map nodes exist yet for campus <strong>{campusId}</strong>.{' '}
-            {isAdmin
+            {isAdmin && showDemoControls
               ? `Click "Seed CIT-U Sample Campus" to load ${CIT_U_SEED_DATA.mapNodes.length} nodes and ${CIT_U_SEED_DATA.mapEdges.length} edges, or add nodes manually in the Map Graph tab.`
-              : 'Ask an Administrator to seed or configure the campus map.'}
+              : isAdmin
+                ? 'Add buildings and nodes in the Buildings & Map Graph tabs to configure this campus.'
+                : 'Ask an Administrator to seed or configure the campus map.'}
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

@@ -6,6 +6,7 @@ import CampusMapSvg from '../src/components/CampusMapSvg.jsx';
 import CampusBuildingsTab from '../src/components/admin/CampusBuildingsTab.jsx';
 import CampusGraphEditors from '../src/components/admin/CampusGraphEditors.jsx';
 import CampusGraphPreviewCard from '../src/components/admin/CampusGraphPreviewCard.jsx';
+import CampusOverviewTab from '../src/components/admin/CampusOverviewTab.jsx';
 import RouteControlsCard from '../src/components/student/RouteControlsCard.jsx';
 import RouteMapCard from '../src/components/student/RouteMapCard.jsx';
 import RouteStepsCard from '../src/components/student/RouteStepsCard.jsx';
@@ -353,6 +354,93 @@ describe('Multi-building Evacuation Route & Campus Setup refactor', () => {
       expect(html).toContain('Campus Setup &amp; Map Graph');
       expect(html).not.toContain('Assembly QR Sheets');
       expect(html).not.toContain('Open Full Route Screen');
+    });
+
+    it('hides Seed CIT-U Sample Campus by default when Demo Mode Controls are off and reveals it when enabled while keeping Campus Graph Readiness metrics intact', () => {
+      const mockGraphAudit = {
+        routeAudit: {
+          reachableRooms: 8,
+          totalRooms: 8,
+          unreachableRoomIds: [],
+          excludedLiftEdgeCount: 2,
+        },
+        seedValidation: {
+          valid: true,
+          errors: [],
+        },
+      };
+      const baseProps = {
+        campusId: 'cit-u',
+        isAdmin: true,
+        busyAction: '',
+        graphAudit: mockGraphAudit,
+        campusForm: {
+          name: 'CIT-University',
+          code: 'CIT-U',
+          address: 'N. Bacalso Avenue, Cebu City',
+        },
+        onCampusFormChange: () => {},
+        policyForm: {
+          dchDurationSec: '60',
+          maxFlashHz: '2',
+          allowPeerCheckIn: true,
+          requireQrCheckIn: false,
+          defaultAssemblyNodeId: 'ASM-QUAD',
+        },
+        onPolicyFormChange: () => {},
+        assemblyNodes: [
+          { id: 'ASM-QUAD', label: 'Main Quadrangle' },
+        ],
+        onSeedCitU: vi.fn(),
+        onSaveCampus: () => {},
+        onSavePolicy: () => {},
+      };
+
+      // Default (showDemoControls omitted / false): Seed button is hidden, readiness & forms remain visible
+      const hiddenHtml = renderToStaticMarkup(
+        createElement(CampusOverviewTab, baseProps),
+      );
+      expect(hiddenHtml).not.toContain('Seed CIT-U Sample Campus');
+      expect(hiddenHtml).toContain('Campus Graph Readiness (cit-u)');
+      expect(hiddenHtml).toContain('Room Reachability');
+      expect(hiddenHtml).toContain('8 / 8');
+      expect(hiddenHtml).toContain('Lift Exclusion Guard');
+      expect(hiddenHtml).toContain('Schema &amp; QR Validation');
+      expect(hiddenHtml).toContain('Save Campus Details');
+      expect(hiddenHtml).toContain('Save Policy');
+
+      // Empty-graph state with Demo Mode Controls off omits the Seed instruction
+      const emptyHiddenHtml = renderToStaticMarkup(
+        createElement(CampusOverviewTab, {
+          ...baseProps,
+          graphAudit: null,
+          showDemoControls: false,
+        }),
+      );
+      expect(emptyHiddenHtml).not.toContain('Seed CIT-U Sample Campus');
+      expect(emptyHiddenHtml).toContain('Buildings &amp; Map Graph tabs');
+
+      // Enabled (showDemoControls: true) for Admin/Coordinator: Seed button is revealed and wired
+      const shownHtml = renderToStaticMarkup(
+        createElement(CampusOverviewTab, {
+          ...baseProps,
+          showDemoControls: true,
+        }),
+      );
+      expect(shownHtml).toContain('Seed CIT-U Sample Campus');
+      expect(shownHtml).toContain('Room Reachability');
+      expect(shownHtml).toContain('Lift Exclusion Guard');
+      expect(shownHtml).toContain('Schema &amp; QR Validation');
+
+      // Non-admin never sees Seed button even when Demo Mode Controls are enabled
+      const nonAdminHtml = renderToStaticMarkup(
+        createElement(CampusOverviewTab, {
+          ...baseProps,
+          isAdmin: false,
+          showDemoControls: true,
+        }),
+      );
+      expect(nonAdminHtml).not.toContain('Seed CIT-U Sample Campus');
     });
 
     it('populates Bldg as a select from configured buildings, renders floor plan in preview, and pre-fills FROM NODE after saving a new node', () => {
