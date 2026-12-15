@@ -2,3 +2,4 @@
 .idea/
 .env
 hudyat/.env.example
+hudyat/env
